@@ -4,6 +4,7 @@ import { BookOpen, CalendarDays, ChevronLeft, ChevronRight, CircleSlash, Graduat
 import { AccessBadge, EnrollmentStatusBadge, HomeworkPaceBadge, PaymentStatusBadge } from "@/components/management/badges";
 import { CreateEnrollmentButton, type Workspace } from "@/components/management/enrollment-forms";
 import { RecordPaymentButton } from "@/components/management/payment-forms";
+import { ReserveStudentButton, UnreserveStudentButton } from "@/components/management/reserve-forms";
 import { AddStudentButton, CourseMembershipButton, HomeworkRuleButton, TeacherStudentSearch } from "@/components/management/teaching-forms";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
@@ -496,6 +497,13 @@ export async function StudentManagementDashboard({
               ) : null}
               {(can(actor, "manageEnrollments") || can(actor, "manageAccess")) && row.status === "ACTIVE" ? (
                 <CourseMembershipButton workspace={workspace} enrollmentId={row.id} studentName={row.student.name} courseTitle={row.course.title} action="remove" compact />
+              ) : null}
+              {row.status === "ACTIVE" ? (
+                row.reservedAt ? (
+                  <UnreserveStudentButton studentId={row.student.id} workspace={workspace} />
+                ) : (
+                  <ReserveStudentButton studentId={row.student.id} workspace={workspace} />
+                )
               ) : null}
             </span>
           )}
