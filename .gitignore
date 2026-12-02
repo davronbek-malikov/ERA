@@ -17,3 +17,6 @@ tests/security/.state
 
 # Vercel project link (local only: it points this folder at a Vercel project)
 .vercel
+
+# Local Cloud Run (standalone) test builds: they contain a copy of .env
+.next-*

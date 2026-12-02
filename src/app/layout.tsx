@@ -84,7 +84,8 @@ export default async function RootLayout({
           <div className="relative min-h-screen">{children}</div>
         </LocaleProvider>
         <Toaster />
-        <Analytics />
+        {/* Vercel Analytics exists only on Vercel; elsewhere (Cloud Run) its script would 404. */}
+        {process.env.VERCEL ? <Analytics /> : null}
       </body>
     </html>
   );

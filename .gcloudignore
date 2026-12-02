@@ -1,0 +1,18 @@
+# Never send secrets or local state to the image build.
+.env
+.env.*
+.vercel
+supabase/.temp
+node_modules
+.next
+.next-*
+.npm-cache
+.tmp
+.chrome-lighthouse
+tests/security/.state
+*.log
+.git
+.claude
+
+# gcloud: also skip the Dockerfile-irrelevant docs/tests to keep uploads small
+tests/
