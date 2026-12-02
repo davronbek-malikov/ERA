@@ -141,10 +141,7 @@ export function DataTable<T>({ columns, rows, getRowKey, caption, emptyState, ro
           <ul className="flex flex-col gap-2" aria-label={caption}>
             {rows.map((row) => (
               <li key={getRowKey(row)} className="rounded-xl border border-border bg-card p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 font-medium text-foreground">{titleColumn.cell(row)}</div>
-                  {rowActions ? <div className="-mr-2 -mt-1 shrink-0">{rowActions(row)}</div> : null}
-                </div>
+                <div className="min-w-0 break-words font-medium text-foreground">{titleColumn.cell(row)}</div>
                 {detailColumns.length > 0 ? (
                   <dl className="mt-2 grid grid-cols-[auto,1fr] gap-x-4 gap-y-1 text-sm">
                     {detailColumns.map((column) => (
@@ -154,6 +151,10 @@ export function DataTable<T>({ columns, rows, getRowKey, caption, emptyState, ro
                       </React.Fragment>
                     ))}
                   </dl>
+                ) : null}
+                {/* Actions get their own full-width row on phones, so they never squeeze or cover the title. */}
+                {rowActions ? (
+                  <div className="mt-3 border-t border-border pt-3 [&>*]:flex [&>*]:flex-wrap [&>*]:justify-start [&>*]:gap-2">{rowActions(row)}</div>
                 ) : null}
               </li>
             ))}
