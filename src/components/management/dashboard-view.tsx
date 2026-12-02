@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BookOpen, CalendarDays, ChevronLeft, ChevronRight, CircleSlash, GraduationCap, Search, TriangleAlert, Users } from "lucide-react";
+import { BookOpen, CalendarDays, ChevronLeft, ChevronRight, CircleSlash, GraduationCap, Search, TriangleAlert, UserRoundMinus, Users } from "lucide-react";
 
 import { AccessBadge, EnrollmentStatusBadge, HomeworkPaceBadge, PaymentStatusBadge } from "@/components/management/badges";
 import { CreateEnrollmentButton, type Workspace } from "@/components/management/enrollment-forms";
@@ -40,7 +40,7 @@ function one(params: SearchParams, key: string) {
 }
 
 const SORTS = ["student", "course", "start", "end", "price", "paid", "balance", "status"] as const;
-const STATUSES = ["current", "all", "ACTIVE", "COMPLETED", "CANCELLED", "EXPIRED", "TRANSFERRED"] as const;
+const STATUSES = ["current", "reserve", "all", "ACTIVE", "COMPLETED", "CANCELLED", "EXPIRED", "TRANSFERRED"] as const;
 
 export function parseEnrollmentFilters(params: SearchParams): EnrollmentFilters {
   const date = (key: string) => {
@@ -122,6 +122,10 @@ export async function StudentManagementDashboard({
         <Link href={`${basePath}/courses`} className={cn(buttonVariants({ variant: "outline" }))}>
           <BookOpen />
           {T("Courses & lessons")}
+        </Link>
+        <Link href={`${basePath}/reserve`} className={cn(buttonVariants({ variant: "outline" }))}>
+          <UserRoundMinus />
+          {T("In reserve: {count}", { count: summary.reserved })}
         </Link>
         {homeworkRule.editable ? <HomeworkRuleButton workspace={workspace} enabled={homeworkRule.enabled} perWeek={homeworkRule.perWeek} /> : null}
         {can(actor, "manageEnrollments") ? (
@@ -245,6 +249,7 @@ export async function StudentManagementDashboard({
             <span className="text-xs font-medium text-muted-foreground">{T("Enrollment status")}</span>
             <Select name="status" defaultValue={filters.enrollmentStatus === "current" ? "" : filters.enrollmentStatus}>
               <option value="">{T("Active")}</option>
+              <option value="reserve">{T("Reserve (Zahira)")}</option>
               <option value="all">{T("All (incl. history)")}</option>
               <option value="COMPLETED">{T("Completed")}</option>
               <option value="CANCELLED">{T("Cancelled")}</option>

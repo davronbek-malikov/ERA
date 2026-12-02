@@ -667,6 +667,12 @@ model Enrollment {
   examResultAt   DateTime? @map("exam_result_at")
   examResultById String?   @map("exam_result_by_id")
 
+  /// "Zahira" (reserve): the student stopped for a while (personal reasons). The enrollment stays ACTIVE and keeps
+  /// its payments and homework, but leaves the current lists and reminders until the teacher brings it back.
+  reservedAt   DateTime? @map("reserved_at")
+  reserveNote  String?   @map("reserve_note")
+  reservedById String?   @map("reserved_by_id")
+
   user            User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   course          Course                @relation(fields: [courseId], references: [id], onDelete: Cascade)
   currentLesson   Lesson?               @relation("EnrollmentCurrentLesson", fields: [currentLessonId], references: [id], onDelete: SetNull)
@@ -688,6 +694,7 @@ model Enrollment {
   @@index([startDate])
   @@index([endDate])
   @@index([paymentDueDate])
+  @@index([reservedAt])
 }
 
 model ActivityLog {

@@ -363,6 +363,36 @@ describe("Permission boundaries", () => {
     assert.equal((await get("/admin/students", { session: teacherA })).status >= 300, true, "admin-only page");
   });
 
+  test("Zahira: a teacher puts their own student in reserve and brings them back; others can't", async () => {
+    const reserve = (session, json = {}) => post(`/api/management/students/${m.bob.id}/reserve`, { session, json: { workspace: "teacher", ...json } });
+    const unreserve = (session) => call("DELETE", `/api/management/students/${m.bob.id}/reserve?workspace=teacher`, { session });
+    const before = await profile(teacherA, m.bob.id, "teacher");
+    assert.ok(before.profile.current.length > 0, "Bob has a current course with teacher A");
+    assert.equal((await reserve(teacherB)).status, 404, "another teacher's student");
+    assert.equal((await reserve(studentA)).status, 403, "students can't");
+    assert.equal((await post(`/api/management/students/${m.bob.id}/reserve`, { session: anonymous, json: {} })).status, 401);
+
+    const done = await reserve(teacherA, { note: "Oilaviy sabab" });
+    assert.equal(done.status, 200, done.text);
+    assert.ok(done.data.reserved >= 1);
+    assert.equal((await reserve(teacherA)).status, 409, "already in reserve");
+    const reserved = await profile(teacherA, m.bob.id, "teacher");
+    assert.ok(reserved.profile.current.every((view) => view.reservedAt), "every current course is marked");
+    assert.equal(reserved.profile.current[0].reserveNote, "Oilaviy sabab");
+    assert.ok(!(await get("/teacher/my-students", { session: teacherA })).text.includes("Bob Lee"), "not in the current list");
+    const page = await get("/teacher/my-students/reserve", { session: teacherA });
+    assert.ok(page.text.includes("Bob Lee") && page.text.includes("Oilaviy sabab"), "listed on the Zahira page");
+    assert.ok(!(await get("/teacher/my-students/reserve", { session: teacherB })).text.includes("Bob Lee"), "other teachers don't see them");
+    assert.ok((await prisma.managementAuditLog.count({ where: { action: "enrollment.reserve" } })) >= 1, "audited");
+
+    assert.equal((await unreserve(teacherB)).status, 404);
+    const back = await unreserve(teacherA);
+    assert.equal(back.status, 200, back.text);
+    assert.equal((await unreserve(teacherA)).status, 409, "not in reserve any more");
+    assert.ok((await profile(teacherA, m.bob.id, "teacher")).profile.current.every((view) => !view.reservedAt));
+    assert.ok((await get("/teacher/my-students", { session: teacherA })).text.includes("Bob Lee"), "back in the current list");
+  });
+
   test("11. a teacher without permission can't change payments; with 'record' they can't approve", async () => {
     const recorded = await recordPayment(teacherA, { workspace: "teacher", enrollmentId: state.bobA2, amount: 10000 });
     assert.equal(recorded.status, 201, recorded.text);

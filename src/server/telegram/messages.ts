@@ -197,7 +197,8 @@ function varsFor(student: ScopedStudent): MessageVars {
 async function scopedStudents(instructorId: string, today = todayInPlatform()): Promise<ScopedStudent[]> {
   const enrollments = await retryOnDatabaseFailure(() =>
     prisma.enrollment.findMany({
-      where: { instructorId, status: "ACTIVE" },
+      // Students in reserve (Zahira) get no homework reminders.
+      where: { instructorId, status: "ACTIVE", reservedAt: null },
       orderBy: [{ user: { name: "asc" } }],
       select: {
         status: true,

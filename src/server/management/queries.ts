@@ -25,8 +25,8 @@ export type EnrollmentFilters = {
   courseId?: string;
   instructorId?: string;
   paymentStatus?: PaymentStatus;
-  /** "current" (default) = ACTIVE; "all" = every status. */
-  enrollmentStatus?: EnrollmentStatus | "current" | "all";
+  /** "current" (default) = ACTIVE and not in reserve; "reserve" = ACTIVE in reserve (Zahira); "all" = every status. */
+  enrollmentStatus?: EnrollmentStatus | "current" | "reserve" | "all";
   dateField?: "start" | "end";
   from?: string;
   to?: string;
@@ -60,6 +60,8 @@ export type EnrollmentRow = {
   homework: { total: number; done: number; needsWork: number; toCheck: number };
   /** Weekly homework rule / exam-ready state (see homework-rule.ts). */
   pace: HomeworkPace;
+  /** Set when the student is in reserve (Zahira). */
+  reservedAt: string | null;
   createdAt: string;
 };
 
@@ -74,7 +76,8 @@ const ROW_INCLUDE = {
 type LoadedEnrollment = Prisma.EnrollmentGetPayload<{ include: typeof ROW_INCLUDE }>;
 
 function statusWhere(value: EnrollmentFilters["enrollmentStatus"]): Prisma.EnrollmentWhereInput {
-  if (!value || value === "current") return { status: "ACTIVE" };
+  if (!value || value === "current") return { status: "ACTIVE", reservedAt: null };
+  if (value === "reserve") return { status: "ACTIVE", reservedAt: { not: null } };
   if (value === "all") return {};
   return { status: value };
 }
@@ -134,6 +137,7 @@ async function toRows(actor: ManagementActor, enrollments: LoadedEnrollment[], t
           submittedAt: enrollment.homeworkReviews.map((review) => review.submittedAt),
           examResult: enrollment.examResult
         }),
+        reservedAt: enrollment.reservedAt?.toISOString() ?? null,
         createdAt: enrollment.createdAt.toISOString()
       };
     })
@@ -219,6 +223,8 @@ export type ManagementSummary = {
   students: number;
   activeEnrollments: number;
   completedEnrollments: number;
+  /** Students in reserve (Zahira). */
+  reserved: number;
   endingSoon: number;
   upcomingExams: number;
   money: null | {
@@ -255,6 +261,8 @@ export async function getManagementSummary(actor: ManagementActor, range: { from
         where: { ...scope, status: { in: ["ACTIVE", "COMPLETED"] }, user: { role: UserRole.STUDENT } },
         select: {
           status: true,
+          reservedAt: true,
+          userId: true,
           endDate: true,
           priceAmount: true,
           paymentArrangement: true,
@@ -275,11 +283,12 @@ export async function getManagementSummary(actor: ManagementActor, range: { from
   const endingLimit = addDays(today, 30);
   const summary: ManagementSummary = {
     students,
-    activeEnrollments: enrollments.filter((enrollment) => enrollment.status === "ACTIVE").length,
+    activeEnrollments: enrollments.filter((enrollment) => enrollment.status === "ACTIVE" && !enrollment.reservedAt).length,
     completedEnrollments: enrollments.filter((enrollment) => enrollment.status === "COMPLETED").length,
+    reserved: new Set(enrollments.filter((enrollment) => enrollment.status === "ACTIVE" && enrollment.reservedAt).map((enrollment) => enrollment.userId)).size,
     endingSoon: enrollments.filter((enrollment) => {
       const end = fromDbDate(enrollment.endDate);
-      return enrollment.status === "ACTIVE" && end !== null && end >= today && end <= endingLimit;
+      return enrollment.status === "ACTIVE" && !enrollment.reservedAt && end !== null && end >= today && end <= endingLimit;
     }).length,
     upcomingExams: examCount,
     money: null
@@ -392,6 +401,8 @@ export async function getStudentProfile(actor: ManagementActor, studentId: strin
         startDate: fromDbDate(enrollment.startDate),
         endDate: fromDbDate(enrollment.endDate),
         completedAt: enrollment.completedAt?.toISOString() ?? null,
+        reservedAt: enrollment.reservedAt?.toISOString() ?? null,
+        reserveNote: enrollment.reserveNote,
         examResult: enrollment.examResult,
         progress: enrollment.progress,
         currency: enrollment.currency,
@@ -700,7 +711,7 @@ export async function listInstructorsForActor(actor: ManagementActor) {
 export async function listCourseEnrollments(actor: ManagementActor, courseId: string) {
   return retryOnDatabaseFailure(() =>
     prisma.enrollment.findMany({
-      where: { ...enrollmentScope(actor), courseId, status: "ACTIVE" },
+      where: { ...enrollmentScope(actor), courseId, status: "ACTIVE", reservedAt: null },
       orderBy: { user: { name: "asc" } },
       select: { id: true, user: { select: { id: true, name: true } } }
     })

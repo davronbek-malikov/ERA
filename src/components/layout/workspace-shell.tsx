@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, BookOpenText, Bot, MessageSquareText, BookOpenCheck, CalendarDays, Compass, FolderTree, GraduationCap, Home, KeyRound, LayoutDashboard, Library, LineChart, Settings, Sparkles, Tags, UserRoundCog, Users, Wallet } from "lucide-react";
+import { BarChart3, BookOpen, BookOpenText, Bot, MessageSquareText, BookOpenCheck, CalendarDays, Compass, FolderTree, GraduationCap, Home, KeyRound, LayoutDashboard, Library, LineChart, Settings, Sparkles, Tags, UserRoundCog, UserRoundMinus, Users, Wallet } from "lucide-react";
 
 import { signOutAction } from "@/app/(public)/sign-in/actions";
 import { AccountMenu } from "@/components/layout/account-menu";
@@ -35,6 +35,7 @@ const copy = {
     chatbot: "Chatbot",
     messages: "Messages",
     studyRoom: "Study room",
+    reserve: "Reserve (Zahira)",
     contentTools: "Content tools",
     courseEditor: "Course editor",
     lessonEditor: "Lesson editor",
@@ -78,6 +79,7 @@ const copy = {
     chatbot: "Chatbot",
     messages: "Xabarlar",
     studyRoom: "O'quv xonasi",
+    reserve: "Zahira",
     contentTools: "Kontent vositalari",
     courseEditor: "Kurs muharriri",
     lessonEditor: "Dars muharriri",
@@ -125,10 +127,11 @@ function buildNav(workspace: WorkspaceKind, locale: Locale, options: { teacherPa
     const messages: NavItem = { href: "/teacher/assistant/messages", label: t.messages, icon: <MessageSquareText /> };
     // Lesson study room: upload materials, AI writes the guide, the teacher reviews and publishes it.
     const study: NavItem = { href: "/teacher/study", label: t.studyRoom, icon: <BookOpenText /> };
+    const reserve: NavItem = { href: "/teacher/my-students/reserve", label: t.reserve, icon: <UserRoundMinus /> };
     void options;
     return {
       home: "/teacher/my-students",
-      nav: [{ items: [students, study] }, { label: t.assistant, items: [chatbot, messages] }],
+      nav: [{ items: [students, reserve, study] }, { label: t.assistant, items: [chatbot, messages] }],
       tabs: [students, study, chatbot, messages]
     };
   }
@@ -141,6 +144,7 @@ function buildNav(workspace: WorkspaceKind, locale: Locale, options: { teacherPa
         label: t.studentsGroup,
         items: [
           { href: "/admin/students", label: t.studentManagement, icon: <UserRoundCog />, matchNested: false },
+          { href: "/admin/students/reserve", label: t.reserve, icon: <UserRoundMinus /> },
           { href: "/admin/students/payments", label: t.payments, icon: <Wallet /> },
           { href: "/admin/students/schedule", label: t.schedule, icon: <CalendarDays /> },
           { href: "/admin/students/permissions", label: t.teacherPermissions, icon: <KeyRound /> }

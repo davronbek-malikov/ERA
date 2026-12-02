@@ -11,6 +11,7 @@ import {
 } from "@/components/management/badges";
 import { AccessButton, CreateEnrollmentButton, EditEnrollmentButton, NextCourseButton, type Workspace } from "@/components/management/enrollment-forms";
 import { AddNoteButton } from "@/components/management/misc-forms";
+import { ReserveStudentButton, UnreserveStudentButton } from "@/components/management/reserve-forms";
 import { PaymentReviewActions, RecordPaymentButton, MarkPaidButton, type PaymentMonth } from "@/components/management/payment-forms";
 import { CompleteCourseButton, CourseMembershipButton, ExamResultControl, HomeworkReviewButton, StudentContactButton } from "@/components/management/teaching-forms";
 import { telegramUrl } from "@/lib/student-contact";
@@ -398,6 +399,11 @@ export async function StudentProfileView({ actor, studentId, workspace }: { acto
   const unpaid = all.filter((view) => view.money && view.money.remaining > 0 && view.arrangement !== "WAIVED" && (view.status === "ACTIVE" || view.status === "COMPLETED"));
   // Shown when the student has more than one month, so the teacher sees which month each debt belongs to.
   const showUnpaid = can(actor, "viewPayments") && unpaid.length > 0 && all.length > 1;
+  // Zahira: the student is in reserve when one of their current courses (in scope) is marked.
+  const reserved = profile.current.filter((view) => view.reservedAt);
+  const canReserve = profile.current.some((view) => !view.reservedAt);
+  const reservedSince = reserved.map((view) => view.reservedAt!).sort()[0] ?? null;
+  const reserveNote = reserved.find((view) => view.reserveNote)?.reserveNote ?? null;
 
   return (
     <div className="flex flex-col gap-8">
@@ -436,7 +442,30 @@ export async function StudentProfileView({ actor, studentId, workspace }: { acto
             <StudentContactButton workspace={workspace} studentId={profile.student.id} github={profile.student.githubUrl} telegram={profile.student.telegram} />
           </dd>
         </div>
+        {canReserve && !reserved.length ? (
+          <div className="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-5">
+            <ReserveStudentButton studentId={profile.student.id} workspace={workspace} />
+          </div>
+        ) : null}
       </section>
+
+      {reserved.length ? (
+        <section aria-label={T("In reserve")} className="flex flex-col gap-2 rounded-xl border border-primary/30 bg-primary/5 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
+              <Badge variant="primary">{T("In reserve")}</Badge>
+              {reservedSince ? T("In reserve since {date}", { date: formatCalendarDate(reservedSince.slice(0, 10)) }) : null}
+            </h3>
+            <UnreserveStudentButton studentId={profile.student.id} workspace={workspace} />
+          </div>
+          <p className="text-xs text-muted-foreground">{T("This student is in reserve. They don't appear in the current list and get no homework reminders.")}</p>
+          {reserveNote ? (
+            <p className="text-sm">
+              <span className="text-muted-foreground">{T("Reason")}:</span> {reserveNote}
+            </p>
+          ) : null}
+        </section>
+      ) : null}
 
       {showUnpaid ? (
         <section aria-label={T("Unpaid months")} className="flex flex-col gap-2 rounded-xl border border-warning/40 bg-warning/10 p-4">

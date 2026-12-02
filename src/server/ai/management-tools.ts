@@ -184,7 +184,7 @@ const readTools: Record<string, ToolSpec> = {
           studentQuery: { type: "string", description: "Filter by student name or email" },
           courseId: { type: "string" },
           paymentStatus: { type: "string", enum: PAYMENT_STATUSES },
-          enrollmentStatus: { type: "string", enum: ["current", "all", ...ENROLLMENT_STATUSES], description: "Default 'current' (ACTIVE)" },
+          enrollmentStatus: { type: "string", enum: ["current", "reserve", "all", ...ENROLLMENT_STATUSES], description: "Default 'current' (ACTIVE, not in reserve). 'reserve' = students in reserve (Zahira): stopped for a while for personal reasons" },
           overdueOnly: { type: "boolean" },
           outstandingOnly: { type: "boolean", description: "Only enrollments with a remaining balance > 0" },
           pendingPaymentsOnly: { type: "boolean" },
@@ -204,12 +204,12 @@ const readTools: Record<string, ToolSpec> = {
       const startingFrom = dateArg(input.startingFrom, "startingFrom");
       const startingTo = dateArg(input.startingTo, "startingTo");
       const byEnd = Boolean(endingFrom || endingTo);
-      const status = str(input.enrollmentStatus) as EnrollmentStatus | "current" | "all" | undefined;
+      const status = str(input.enrollmentStatus) as EnrollmentStatus | "current" | "reserve" | "all" | undefined;
       const result = await listEnrollmentRows(actor, {
         q: str(input.studentQuery),
         courseId: str(input.courseId),
         paymentStatus: PAYMENT_STATUSES.includes(input.paymentStatus as PaymentStatus) ? (input.paymentStatus as PaymentStatus) : undefined,
-        enrollmentStatus: status && (status === "current" || status === "all" || ENROLLMENT_STATUSES.includes(status as EnrollmentStatus)) ? status : "current",
+        enrollmentStatus: status && (status === "current" || status === "reserve" || status === "all" || ENROLLMENT_STATUSES.includes(status as EnrollmentStatus)) ? status : "current",
         overdue: input.overdueOnly === true,
         pendingPayments: input.pendingPaymentsOnly === true,
         upcomingExams: input.upcomingExamsOnly === true,
@@ -465,7 +465,7 @@ const readTools: Record<string, ToolSpec> = {
       const lessonNumber = typeof input.lessonNumber === "number" ? input.lessonNumber : undefined;
       const status = HOMEWORK_STATUSES.includes(input.status as (typeof HOMEWORK_STATUSES)[number]) ? (input.status as string) : undefined;
       const enrollments = await prisma.enrollment.findMany({
-        where: { ...enrollmentScopeFor(actor), status: "ACTIVE", ...(courseId ? { courseId } : {}) },
+        where: { ...enrollmentScopeFor(actor), status: "ACTIVE", reservedAt: null, ...(courseId ? { courseId } : {}) },
         select: {
           id: true,
           user: { select: { name: true, githubUrl: true } },

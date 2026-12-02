@@ -721,7 +721,25 @@ const UZ: Record<string, string> = {
   "The payment is already on this course.": "To'lov allaqachon shu kursda.",
   "A payment can only be moved to another course of the same student.": "To'lovni faqat shu o'quvchining boshqa kursiga o'tkazish mumkin.",
   "This student was removed from this course earlier. To bring them back, open the student's profile → Previous courses → this course → Return to course. Their homework and payments come back too.": "Bu o'quvchi avval shu kursdan chiqarilgan. Qaytarish uchun o'quvchi profilini oching → Avvalgi kurslar → shu kurs → \"Kursga qaytarish\". Uy vazifalari va to'lovlari ham qaytadi.",
-  "Study guide (AI)": "O'quv qo'llanma (AI)"
+  "Study guide (AI)": "O'quv qo'llanma (AI)",
+  "Reserve (Zahira)": "Zahira",
+  "Put in reserve": "Zahiraga olish",
+  "Bring back from reserve": "Zahiradan qaytarish",
+  "In reserve": "Zahirada",
+  "In reserve since {date}": "{date} dan beri zahirada",
+  "Reason (optional)": "Sabab (ixtiyoriy)",
+  "e.g. Family reasons, will come back in spring": "masalan: Oilaviy sabab, bahorda qaytadi",
+  "The student stopped studying for a while? Put them in reserve instead of removing them. Their courses, homework and payments stay; they leave the current list and get no homework reminders. You can bring them back any time.": "O'quvchi vaqtincha o'qishni to'xtatdimi? Uni o'chirmasdan zahiraga oling. Kurslari, uy vazifalari va to'lovlari saqlanadi; u joriy ro'yxatdan chiqadi va uy vazifasi eslatmalari yuborilmaydi. Istalgan vaqtda qaytarish mumkin.",
+  "Student moved to reserve.": "O'quvchi zahiraga olindi.",
+  "Student is back in the current list.": "O'quvchi joriy ro'yxatga qaytdi.",
+  "This student is in reserve. They don't appear in the current list and get no homework reminders.": "Bu o'quvchi zahirada. U joriy ro'yxatda ko'rinmaydi va uy vazifasi eslatmalari yuborilmaydi.",
+  "Students who stopped studying for a while. Their courses, homework and payments are kept.": "Vaqtincha o'qishni to'xtatgan o'quvchilar. Kurslari, uy vazifalari va to'lovlari saqlanadi.",
+  "No students in reserve": "Zahirada o'quvchi yo'q",
+  "To put a student in reserve, open their profile and press \"Put in reserve\".": "O'quvchini zahiraga olish uchun uning profilini oching va \"Zahiraga olish\" tugmasini bosing.",
+  "Courses": "Kurslar",
+  "Since": "Qachondan",
+  "Open profile": "Profilni ochish",
+  "In reserve: {count}": "Zahirada: {count}"
 };
 
 export function translate(locale: Locale, text: string, vars?: Record<string, string | number>): string {
