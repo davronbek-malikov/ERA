@@ -20,6 +20,48 @@ export function startFakeServices({ storagePort, ollamaPort, serviceRoleKey }) {
     });
   const readBody = async (req) => (await readRaw(req)).toString("utf8");
 
+  // Fake GitHub: "era-demo/lessons" is public (POST /__github/bump makes a new commit that changes loops.py),
+  // "era-demo/secret" is private, "era-demo/huge" has too many files, anything else is 404.
+  const github = { revision: 1 };
+  const sha = (n) => String(n).repeat(40).slice(0, 40).replace(/[^0-9a-f]/g, "a");
+  const notebook = JSON.stringify({
+    metadata: { kernelspec: { language: "python" } },
+    cells: [
+      { cell_type: "markdown", source: ["# Lists\n", "A list keeps items in order."] },
+      { cell_type: "code", source: "nums = [1, 2, 3]\nfor n in nums:\n    print(n * 2)", outputs: [{ output_type: "stream", text: ["2\n", "4\n", "6\n"] }, { output_type: "display_data", data: { "image/png": "iVBORw0KGgo=" } }] }
+    ]
+  });
+  const repoFiles = () => ({
+    "README.md": "# Demo lessons\n\nGITHUB_README_MARKER for the course.",
+    "lessons/intro.ipynb": notebook,
+    "lessons/loops.py": `def count(limit):\n    for i in range(limit):\n        print(i)  # revision ${github.revision}\n`,
+    "lessons/diagram.png": "PNGDATA"
+  });
+  const fakeGithub = (url, req, res) => {
+    if (url.pathname === "/__github/bump") {
+      github.revision += 1;
+      return send(res, 200, { revision: github.revision });
+    }
+    const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+    if (parts[0] === "github-raw") {
+      const [, owner, repo, commit, ...path] = parts;
+      const files = owner === "era-demo" && repo === "lessons" && commit === sha(github.revision) ? repoFiles() : {};
+      const content = files[path.join("/")];
+      if (content === undefined) return send(res, 404, "404: Not Found");
+      res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
+      return res.end(content);
+    }
+    const [, kind, owner, repo, ...rest] = parts;
+    if (kind !== "repos" || owner !== "era-demo" || !["lessons", "secret", "huge"].includes(repo)) return send(res, 404, { message: "Not Found" });
+    if (rest.length === 0) return send(res, 200, { private: repo === "secret", default_branch: "main" });
+    if (rest[0] === "commits") return rest[1] === "main" ? send(res, 200, { sha: sha(github.revision) }) : send(res, 404, { message: "No commit found" });
+    if (rest[0] === "git" && rest[1] === "trees") {
+      const files = repo === "huge" ? Object.fromEntries(Array.from({ length: 41 }, (_, i) => [`f${i}.md`, "x"])) : repoFiles();
+      return send(res, 200, { truncated: false, tree: Object.entries(files).map(([path, content]) => ({ path, type: "blob", size: Buffer.byteLength(content) })) });
+    }
+    return send(res, 404, { message: "Not Found" });
+  };
+
   const storage = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://localhost:${storagePort}`);
     const raw = await readRaw(req);
@@ -79,6 +121,10 @@ export function startFakeServices({ storagePort, ollamaPort, serviceRoleKey }) {
       const message = entry.body ?? {};
       if (String(message.chat_id) === "blocked") return send(res, 403, { ok: false, error_code: 403, description: "Forbidden: bot was blocked by the user" });
       return send(res, 200, { ok: true, result: { message_id: log.length } });
+    }
+    // GitHub stand-in (Phase 3 learning materials): API under /github-api, raw files under /github-raw.
+    if (url.pathname.startsWith("/github-api/") || url.pathname.startsWith("/github-raw/") || url.pathname === "/__github/bump") {
+      return fakeGithub(url, req, res);
     }
     // Browser upload to a signed URL (Prompt 09 Knowledge Base): store the real bytes.
     let upload = /^\/storage\/v1\/object\/upload\/sign\/([^/]+)\/(.+)$/.exec(url.pathname);

@@ -13,6 +13,7 @@ import { assertSameOrigin, requireAuthenticatedUser, toApiErrorResponse } from "
 import { assertCanManageKnowledge, manageableDocumentsWhere, resolveUploadTarget } from "@/server/knowledge/access";
 import { IngestionError, validateDeclaredFile, validateFileBytes } from "@/server/knowledge/extract";
 import { downloadKnowledgeObject, knowledgeDocumentSelect, processKnowledgeDocument } from "@/server/knowledge/ingest";
+import { ingestionErrorResponse, registerGithubMaterial } from "@/server/knowledge/materials";
 
 const SCOPES: KnowledgeScope[] = ["PLATFORM", "COURSE", "LESSON", "TEACHER_PRIVATE"];
 const VISIBILITIES: KnowledgeVisibility[] = ["STUDENTS", "TEACHERS_ONLY"];
@@ -47,6 +48,27 @@ export async function POST(request: NextRequest) {
     const user = await requireAuthenticatedUser();
     assertCanManageKnowledge(user);
     const body = await readJsonObject(request, 8 * 1024);
+    const description = typeof body.description === "string" && body.description.trim() ? body.description.trim().slice(0, 2000) : null;
+    const topic = typeof body.topic === "string" && body.topic.trim() ? body.topic.trim().slice(0, 120) : null;
+
+    // Phase 3: a public GitHub repository, folder or file instead of an uploaded file.
+    if (body.source === "github") {
+      const scope = body.scope as KnowledgeScope;
+      const visibility = (body.visibility ?? "STUDENTS") as KnowledgeVisibility;
+      if (!SCOPES.includes(scope)) throw invalid("invalid-scope", "Choose who this document is for.");
+      if (!VISIBILITIES.includes(visibility)) throw invalid("invalid-visibility", "Choose who may see answers from this document.");
+      const document = await registerGithubMaterial(user, {
+        url: requireString(body.githubUrl, "githubUrl", { max: 600 }),
+        title: typeof body.title === "string" ? body.title : undefined,
+        description,
+        topic,
+        scope,
+        visibility,
+        courseId: optionalId(body.courseId, "courseId"),
+        lessonId: optionalId(body.lessonId, "lessonId")
+      });
+      return createApiSuccessResponse({ document }, 202);
+    }
 
     const filename = requireString(body.filename, "filename", { max: 180 });
     const mimeType = typeof body.mimeType === "string" ? body.mimeType.trim().toLowerCase() : "";
@@ -100,6 +122,8 @@ export async function POST(request: NextRequest) {
       prisma.knowledgeDocument.create({
         data: {
           title,
+          description,
+          topic,
           originalFilename: filename,
           fileType,
           mimeType: mimeType || "text/markdown",
@@ -120,9 +144,8 @@ export async function POST(request: NextRequest) {
 
     return createApiSuccessResponse({ document }, 202);
   } catch (error) {
-    if (error instanceof IngestionError) {
-      return createApiErrorResponse(error.code === "file-too-large" ? 413 : 400, error.code, error.message);
-    }
+    const ingestion = ingestionErrorResponse(error);
+    if (ingestion) return ingestion;
     return toApiErrorResponse(error, { code: "knowledge-upload-failed", message: "The document couldn't be added. Please try again.", log: "knowledge-upload" });
   }
 }

@@ -125,8 +125,26 @@ export async function deleteStudyMaterial(user: AuthUser, lessonId: string, mate
   await writeAudit(prisma, { actorId: user.id, action: "study.material_delete", entityType: "lesson", entityId: lessonId, before: { materialId }, source: "MANUAL" });
 }
 
-async function lessonSource(lessonId: string, lesson: { title: string; taughtSummary: string | null; homework: string | null; course: { title: string } }): Promise<LessonSource> {
-  const materials = await prisma.lessonStudyMaterial.findMany({ where: { lessonId }, orderBy: { createdAt: "asc" }, select: { filename: true, text: true } });
+export async function lessonSource(lessonId: string, lesson: { title: string; taughtSummary: string | null; homework: string | null; course: { title: string } }): Promise<LessonSource> {
+  const [uploads, library] = await Promise.all([
+    prisma.lessonStudyMaterial.findMany({ where: { lessonId }, orderBy: { createdAt: "asc" }, select: { filename: true, text: true } }),
+    // Phase 3: learning materials linked to this lesson (or uploaded for it). The guide is shown to students, so
+    // teacher-only materials are never used, and only processed (ready) text is.
+    prisma.knowledgeDocument.findMany({
+      where: {
+        status: "COMPLETED",
+        visibility: "STUDENTS",
+        extractedText: { not: null },
+        OR: [{ lessonLinks: { some: { lessonId } } }, { scope: "LESSON", lessonId }]
+      },
+      orderBy: { createdAt: "asc" },
+      select: { title: true, originalFilename: true, extractedText: true }
+    })
+  ]);
+  const materials = [
+    ...uploads,
+    ...library.map((document) => ({ filename: document.title || document.originalFilename, text: document.extractedText ?? "" }))
+  ];
   return { courseTitle: lesson.course.title, lessonTitle: lesson.title, taughtSummary: lesson.taughtSummary, homework: lesson.homework, materials };
 }
 

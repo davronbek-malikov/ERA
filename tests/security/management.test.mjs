@@ -1193,6 +1193,10 @@ describe("Lesson study room: upload → AI guide → review → publish → stud
     await prisma.studyAnnotation.deleteMany({ where: { lessonId } });
     await prisma.lessonStudyGuide.deleteMany({ where: { lessonId } });
     await prisma.lessonStudyMaterial.deleteMany({ where: { lessonId } });
+    // Phase 3: Knowledge Base materials of this lesson (left by the Knowledge Base suites) also feed the guide.
+    // This suite starts from a lesson with no material at all.
+    await prisma.knowledgeDocumentLesson.deleteMany({ where: { lessonId } });
+    await prisma.knowledgeDocument.deleteMany({ where: { lessonId } });
   };
 
   test("setup: student A can open lesson A1 (enrolled, access on)", async () => {

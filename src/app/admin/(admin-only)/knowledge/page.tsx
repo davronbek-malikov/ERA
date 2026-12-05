@@ -28,7 +28,7 @@ export default async function AdminKnowledgePage() {
           title="Knowledge base"
           description="Documents the ERA assistants can answer from. Platform-wide documents apply to everyone; course and lesson documents only to people with access to that course."
         />
-        <KnowledgeManager role="admin" courses={courses} embeddingConfigured={isKnowledgeSearchConfigured()} />
+        <KnowledgeManager role="admin" courses={courses} embeddingConfigured={isKnowledgeSearchConfigured()} detailBase="/admin/knowledge" />
       </WorkspacePage>
     </WorkspaceShell>
   );

@@ -4,7 +4,14 @@ import { prisma } from "@/lib/prisma";
 import { getSupabaseStorageConfig, supabaseServiceHeaders } from "@/lib/storage";
 import { chunkOptionsFromEnv, chunkSections } from "@/server/knowledge/chunking";
 import { embedInBatches, EmbeddingError, getEmbeddingProvider, toVectorLiteral } from "@/server/knowledge/embeddings";
-import { extractDocument, IngestionError, type KnowledgeFileType } from "@/server/knowledge/extract";
+import {
+  extractDocument,
+  IngestionError,
+  markdownToSections,
+  sectionsToMarkdown,
+  type ExtractedDocument,
+  type KnowledgeFileType
+} from "@/server/knowledge/extract";
 
 /*
  * Document ingestion pipeline (Prompt 09, docs/ERA_KNOWLEDGE_BASE.md §3):
@@ -16,7 +23,15 @@ import { extractDocument, IngestionError, type KnowledgeFileType } from "@/serve
  * - Chunks are replaced in ONE transaction together with the COMPLETED status: a failed run leaves no partial or
  *   orphaned vectors, and a document is never "completed" without its chunks.
  * - Errors are stored as a safe code + message; details go to the server log only.
+ * - Phase 3: the extracted text is saved (as reviewable Markdown) before indexing, so a teacher can review and correct
+ *   it even if indexing fails. A teacher-corrected text, or a GitHub source's text, is used instead of the file.
+ * - Without an embedding provider (ERA_EMBEDDING_PROVIDER unset) the document still completes as text only: chunks
+ *   are stored without vectors (embedding_model "none") and the study room can use the text. A configured provider
+ *   that fails still marks the document FAILED.
  */
+
+/** Chunk model name for text-only chunks (never matched by vector search). */
+export const TEXT_ONLY_MODEL = "none";
 
 const MAX_ATTEMPTS = 5;
 
@@ -52,30 +67,47 @@ export async function processKnowledgeDocument(documentId: string, loadBytes: (p
 
   const document = await prisma.knowledgeDocument.findUniqueOrThrow({
     where: { id: documentId },
-    select: { id: true, fileType: true, storagePath: true }
+    select: { id: true, fileType: true, storagePath: true, sourceType: true, extractedText: true, textEditedAt: true }
   });
 
   try {
+    // A misconfigured provider throws here (FAILED); an unset provider means text-only.
     const provider = getEmbeddingProvider();
-    if (!provider) throw new EmbeddingError("embedding-not-configured", "ERA_EMBEDDING_PROVIDER is not set");
 
-    const bytes = await loadBytes(document.storagePath);
-    const extracted = await extractDocument(document.fileType as KnowledgeFileType, bytes);
+    let extracted: ExtractedDocument;
+    if (document.textEditedAt || document.sourceType === "GITHUB") {
+      extracted = markdownToSections(document.extractedText ?? "");
+    } else {
+      if (!document.storagePath) throw new IngestionError("storage-failed", "no stored file");
+      const bytes = await loadBytes(document.storagePath);
+      extracted = await extractDocument(document.fileType as KnowledgeFileType, bytes);
+      const text = sectionsToMarkdown(extracted.sections);
+      await prisma.knowledgeDocument.update({ where: { id: documentId }, data: { extractedText: text || null } });
+    }
     const chunks = chunkSections(extracted.sections, chunkOptionsFromEnv());
     if (chunks.length === 0) throw new IngestionError("no-text");
 
     // Embed with the heading as extra context; the stored content stays the original passage.
-    const vectors = await embedInBatches(
-      provider,
-      chunks.map((chunk) => (chunk.heading ? `${chunk.heading}\n${chunk.content}` : chunk.content)),
-      "document"
-    );
-    const dimensions = vectors[0].length;
+    const vectors = provider
+      ? await embedInBatches(
+          provider,
+          chunks.map((chunk) => (chunk.heading ? `${chunk.heading}\n${chunk.content}` : chunk.content)),
+          "document"
+        )
+      : null;
+    const dimensions = vectors ? vectors[0].length : null;
 
     await prisma.$transaction(
       async (tx) => {
         await tx.knowledgeChunk.deleteMany({ where: { documentId } });
         for (const [i, chunk] of chunks.entries()) {
+          if (!vectors || !provider) {
+            await tx.$executeRaw`
+            INSERT INTO "knowledge_chunks" ("id", "document_id", "chunk_index", "content", "heading", "page_start", "page_end", "char_count", "embedding_model")
+            VALUES (${`${documentId}_${chunk.index}`}, ${documentId}, ${chunk.index}, ${chunk.content}, ${chunk.heading}, ${chunk.pageStart}, ${chunk.pageEnd},
+                    ${chunk.content.length}, ${TEXT_ONLY_MODEL})`;
+            continue;
+          }
           await tx.$executeRaw`
             INSERT INTO "knowledge_chunks" ("id", "document_id", "chunk_index", "content", "heading", "page_start", "page_end", "char_count", "embedding_model", "embedding")
             VALUES (${`${documentId}_${chunk.index}`}, ${documentId}, ${chunk.index}, ${chunk.content}, ${chunk.heading}, ${chunk.pageStart}, ${chunk.pageEnd},
@@ -88,7 +120,7 @@ export async function processKnowledgeDocument(documentId: string, loadBytes: (p
             chunkCount: chunks.length,
             pageCount: extracted.pageCount,
             sectionCount: extracted.sections.length,
-            embeddingModel: provider.id,
+            embeddingModel: provider?.id ?? null,
             embeddingDimensions: dimensions,
             processedAt: new Date()
           }
@@ -135,6 +167,15 @@ export const knowledgeDocumentSelect = {
   chunkCount: true,
   embeddingModel: true,
   attempts: true,
+  description: true,
+  topic: true,
+  sourceType: true,
+  githubUrl: true,
+  githubRef: true,
+  githubCommit: true,
+  version: true,
+  textEditedAt: true,
+  _count: { select: { lessonLinks: true } },
   createdAt: true,
   processedAt: true,
   uploadedBy: { select: { name: true } },

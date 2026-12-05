@@ -74,6 +74,10 @@ const env = {
   TELEGRAM_API_ID: "1",
   TELEGRAM_API_HASH: "test-api-hash",
   TELEGRAM_ACCOUNT_FAKE_URL: `http://127.0.0.1:${STORAGE_PORT}`,
+  // Learning materials from GitHub (Phase 3) → the fake GitHub on the storage server. No token is ever sent.
+  ERA_GITHUB_API_URL: `http://127.0.0.1:${STORAGE_PORT}/github-api`,
+  ERA_GITHUB_RAW_URL: `http://127.0.0.1:${STORAGE_PORT}/github-raw`,
+  GITHUB_TOKEN: "",
   SECURITY_BASE_URL: `http://localhost:${APP_PORT}`,
   SECURITY_STORAGE_URL: `http://127.0.0.1:${STORAGE_PORT}`,
   SECURITY_AUTH_SECRET: AUTH_SECRET
@@ -176,6 +180,8 @@ try {
     ["AI agent engine security (HTTP)", ["--test", "--test-reporter=spec", "--test-concurrency=1", "tests/security/ai.test.mjs"]],
     ["Knowledge Base core (direct)", ["--import", "tsx", "--test", "--test-reporter=spec", "--test-concurrency=1", "tests/security/knowledge-core.test.ts"]],
     ["Knowledge Base & RAG (HTTP)", ["--test", "--test-reporter=spec", "--test-concurrency=1", "tests/security/knowledge.test.mjs"]],
+    ["Learning materials core (direct)", ["--import", "tsx", "--test", "--test-reporter=spec", "--test-concurrency=1", "tests/security/materials-core.test.ts"]],
+    ["Learning materials (HTTP)", ["--test", "--test-reporter=spec", "--test-concurrency=1", "tests/security/materials.test.mjs"]],
     ["Student Management core (direct)", ["--import", "tsx", "--test", "--test-reporter=spec", "--test-concurrency=1", "tests/security/management-core.test.ts"]],
     ["Student Management & AI tools (HTTP)", ["--test", "--test-reporter=spec", "--test-concurrency=1", "tests/security/management.test.mjs"]],
     ["Student & teacher portal pages (HTTP)", ["--test", "--test-reporter=spec", "--test-concurrency=1", "tests/security/portal.test.mjs"]]

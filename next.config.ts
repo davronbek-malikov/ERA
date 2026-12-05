@@ -32,6 +32,12 @@ const nextConfig: NextConfig = {
         source: "/courses/:courseSlug/lessons/:lessonSlug",
         destination: "/learn/courses/:courseSlug/lessons/:lessonSlug",
         permanent: false
+      },
+      {
+        // Phase 3: the teacher knowledge base is now the learning materials library.
+        source: "/teacher/knowledge",
+        destination: "/teacher/materials",
+        permanent: false
       }
     ];
   }

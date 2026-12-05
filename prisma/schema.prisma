@@ -450,17 +450,18 @@ model Lesson {
   /// The homework given in this lesson, as the teacher wrote it.
   homework      String?
 
-  course             Course                @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  module             CourseModule?         @relation(fields: [moduleId], references: [id], onDelete: SetNull)
+  course             Course                    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  module             CourseModule?             @relation(fields: [moduleId], references: [id], onDelete: SetNull)
   materials          CourseMaterial[]
   completions        LessonCompletion[]
   content            LessonContent?
   chatMessages       ChatMessage[]
   knowledgeDocuments KnowledgeDocument[]
+  knowledgeLinks     KnowledgeDocumentLesson[]
   subskills          LessonSubskill[]
   quizQuestions      LessonQuizQuestion[]
   practiceExercises  PracticeExercise[]
-  currentEnrollments Enrollment[]          @relation("EnrollmentCurrentLesson")
+  currentEnrollments Enrollment[]              @relation("EnrollmentCurrentLesson")
   homeworkReviews    HomeworkReview[]
   studyMaterials     LessonStudyMaterial[]
   studyGuide         LessonStudyGuide?
@@ -858,7 +859,8 @@ model KnowledgeDocument {
   fileType            String              @map("file_type")
   mimeType            String              @map("mime_type")
   fileSize            Int                 @map("file_size")
-  storagePath         String              @map("storage_path")
+  /// Null for GitHub sources (their text is fetched and stored in extractedText).
+  storagePath         String?             @map("storage_path")
   contentHash         String              @map("content_hash")
   scope               KnowledgeScope
   visibility          KnowledgeVisibility @default(STUDENTS)
@@ -873,22 +875,56 @@ model KnowledgeDocument {
   chunkCount          Int                 @default(0) @map("chunk_count")
   embeddingModel      String?             @map("embedding_model")
   embeddingDimensions Int?                @map("embedding_dimensions")
+  /// Phase 3 learning materials.
+  description         String?
+  topic               String?
+  sourceType          KnowledgeSourceType @default(FILE) @map("source_type")
+  githubUrl           String?             @map("github_url")
+  githubRef           String?             @map("github_ref")
+  githubCommit        String?             @map("github_commit")
+  /// +1 for every new file version or changed GitHub commit.
+  version             Int                 @default(1)
+  /// Reviewable text (Markdown). Set by extraction; a teacher correction sets textEditedAt and is used from then on.
+  extractedText       String?             @map("extracted_text")
+  textEditedAt        DateTime?           @map("text_edited_at")
+  textEditedById      String?             @map("text_edited_by_id")
   attempts            Int                 @default(0)
   processingStartedAt DateTime?           @map("processing_started_at")
   processedAt         DateTime?           @map("processed_at")
   createdAt           DateTime            @default(now()) @map("created_at")
   updatedAt           DateTime            @updatedAt @map("updated_at")
 
-  course     Course?          @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  lesson     Lesson?          @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  uploadedBy User             @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
-  chunks     KnowledgeChunk[]
+  course      Course?                   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lesson      Lesson?                   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  uploadedBy  User                      @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
+  chunks      KnowledgeChunk[]
+  lessonLinks KnowledgeDocumentLesson[]
 
   @@index([scope, courseId])
   @@index([lessonId])
   @@index([uploadedById])
   @@index([contentHash])
   @@map("knowledge_documents")
+}
+
+enum KnowledgeSourceType {
+  FILE
+  GITHUB
+}
+
+/// A learning material linked to a lesson (many-to-many). Teachers link their materials to their own lessons.
+model KnowledgeDocumentLesson {
+  documentId String   @map("document_id")
+  lessonId   String   @map("lesson_id")
+  linkedById String?  @map("linked_by_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  document KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  lesson   Lesson            @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@id([documentId, lessonId])
+  @@index([lessonId])
+  @@map("knowledge_document_lessons")
 }
 
 /// One retrievable passage. `embedding` is a pgvector column written and searched with parameterized SQL only.

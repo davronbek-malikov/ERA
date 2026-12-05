@@ -77,7 +77,10 @@ export const STORAGE_FOLDERS: Record<string, FolderPolicy> = {
       docx: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
       txt: ["text/plain"],
       md: ["text/markdown", "text/x-markdown", "text/plain"],
-      markdown: ["text/markdown", "text/x-markdown", "text/plain"]
+      markdown: ["text/markdown", "text/x-markdown", "text/plain"],
+      // Phase 3: notebooks and code are stored as text (private bucket, never served as a script, never executed).
+      ipynb: ["application/x-ipynb+json", "application/json"],
+      ...Object.fromEntries(["py", "js", "ts", "sql", "r", "java", "c", "cpp", "go", "sh"].map((ext) => [ext, ["text/plain"]]))
     }
   }
 };
