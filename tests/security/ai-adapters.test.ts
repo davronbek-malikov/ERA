@@ -101,9 +101,15 @@ describe("OpenAI adapter", async () => {
     assert.deepEqual(done?.usage, { inputTokens: 55, outputTokens: 9, source: "provider" });
   });
 
-  test("rate limited (429): waits as the provider asks and tries again; a long (per-day) limit fails safely", async () => {
-    const { text } = await collect(createOpenAiProvider("gpt-test"), `FORCE_RATE_LIMIT_ONCE ${Date.now()}`);
+  test("rate limited (429): the adapter reports the wait; the gateway waits and tries again; a long (per-day) limit fails safely", async () => {
+    const { createFallbackProvider, resetProviderCoolDowns } = await import("@/server/ai/providers");
+    resetProviderCoolDowns();
+    const question = `FORCE_RATE_LIMIT_ONCE ${Date.now()}`;
+    await assert.rejects(collect(createOpenAiProvider("gpt-test"), question), (e: { code?: string; retryAfterMs?: number }) => e.code === "ai-provider-busy" && (e.retryAfterMs ?? 0) >= 1000);
+    const gateway = createFallbackProvider([createOpenAiProvider("gpt-test")]);
+    const { text } = await collect(gateway, `FORCE_RATE_LIMIT_ONCE ${Date.now()}`);
     assert.match(text, /Fake tutor answer/);
+    assert.equal(gateway.trace?.retries, 1, "one retry after the provider's Retry-After");
     await assert.rejects(collect(createOpenAiProvider("gpt-test"), "FORCE_RATE_LIMIT_LONG"), (e: { code?: string; message?: string; logDetail?: string }) => {
       return e.code === "ai-provider-busy" && /tokens per day/.test(String(e.logDetail)) && !/SECRET|org_/.test(String(e.logDetail)) && !/limit 200000/.test(String(e.message));
     });

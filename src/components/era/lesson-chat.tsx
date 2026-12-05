@@ -8,6 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { requestIdFor, settleRequestId } from "@/lib/ai/request-id";
 
 type LessonChatProps = {
   id?: string;
@@ -203,6 +204,8 @@ export function LessonChat({ id, lessonId, lessonPath, locale, isAuthenticated }
     setMessages((current) => [...current, optimisticUserMessage]);
     setQuestion("");
 
+    // Same question sent again after a failure → same request id, so the server replays instead of answering twice.
+    const request = requestIdFor("/api/era/chat", { lessonId, question: normalizedQuestion });
     try {
       const response = await fetch("/api/era/chat", {
         method: "POST",
@@ -211,7 +214,8 @@ export function LessonChat({ id, lessonId, lessonPath, locale, isAuthenticated }
         },
         body: JSON.stringify({
           lessonId,
-          question: normalizedQuestion
+          question: normalizedQuestion,
+          requestId: request.id
         })
       });
 
@@ -225,6 +229,7 @@ export function LessonChat({ id, lessonId, lessonPath, locale, isAuthenticated }
       }
 
       const persistedMessages = payload.messages;
+      settleRequestId(request.key);
 
       setMessages((current) => [
         ...current.filter((message) => message.id !== optimisticUserMessage.id),

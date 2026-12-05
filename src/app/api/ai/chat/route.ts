@@ -7,6 +7,7 @@ import { aiLimits } from "@/server/ai/config";
 import { buildAdminPlatformContext, buildTeacherCourseContext } from "@/server/ai/context";
 import { composeSelectionMessage, parseSelection, resolveSelectionSource, storedSelectionMessage } from "@/server/ai/contextual";
 import { getConversationHistoryForModel, requireOwnedConversation } from "@/server/ai/conversations";
+import { optionalRequestId } from "@/server/ai/idempotency";
 import { buildKnowledgeContext } from "@/server/ai/knowledge";
 import { prepareAgentRun, runAgent } from "@/server/ai/engine";
 import { buildManagementToolset } from "@/server/ai/management-tools";
@@ -38,6 +39,7 @@ export async function POST(request: NextRequest) {
       : requireString(body.message, "message", { max: MAX_MESSAGE_LENGTH });
     const storedMessage = selection ? storedSelectionMessage(selection) : undefined;
     const conversationId = optionalId(body.conversationId, "conversationId");
+    const requestId = optionalRequestId(body.requestId);
     const requestedCourseId = agent === "teacher" ? (source?.courseId ?? optionalId(body.courseId, "courseId")) : undefined;
 
     const conversation = conversationId ? await requireOwnedConversation(user.id, conversationId, AGENT_ENUM[agent]) : null;
@@ -72,7 +74,8 @@ export async function POST(request: NextRequest) {
       locale,
       // Student Management tools (read now, propose changes for confirmation). Not for Ask ERA AI selections.
       tools: selection ? undefined : await buildManagementToolset(user, agent, conversation?.id ?? null)
-    });
+    }, { requestId });
+    if (prepared.claim?.kind === "replay") return sseResponse((signal) => runAgent(prepared, signal), request.signal);
 
     // Knowledge Base (Prompt 09): authorized passages (teacher: own courses/private/platform; admin: platform and
     // courses). A selected course narrows the search. Runs after the usage limits.

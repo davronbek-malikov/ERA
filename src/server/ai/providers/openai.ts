@@ -4,8 +4,6 @@ import { mapHttpStatus, providerFetch, readLines } from "@/server/ai/providers/h
 import type { AiProvider, ProviderEvent, ProviderMessage, ProviderRequest, ToolCall } from "@/server/ai/types";
 
 const GROQ_MAX_OUTPUT_TOKENS = 2048;
-const RATE_LIMIT_RETRIES = 2;
-const MAX_RATE_LIMIT_WAIT_MS = 20_000;
 
 /** How long the provider asks us to wait (retry-after seconds, or Groq's x-ratelimit-reset-tokens like "7.66s"). */
 function retryAfterMs(response: Response): number | null {
@@ -30,16 +28,6 @@ async function rateLimitDetail(response: Response): Promise<string> {
   }
 }
 
-function sleep(ms: number, signal: AbortSignal) {
-  return new Promise<void>((resolve, reject) => {
-    if (signal.aborted) return reject(new AiError("ai-cancelled"));
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener("abort", () => {
-      clearTimeout(timer);
-      reject(new AiError("ai-cancelled"));
-    }, { once: true });
-  });
-}
 
 /** Provider-neutral transcript → Chat Completions messages (tool results are role "tool" with tool_call_id). */
 function toOpenAiMessages(messages: ProviderMessage[]) {
@@ -100,20 +88,13 @@ export function createOpenAiProvider(model: string, flavor: "openai" | "groq" | 
           flavor
         );
 
-      // Rate limited (a tool step right after the first call often hits a per-minute limit): wait as long as the
-      // provider asks, if that is short, and try again instead of failing the teacher's question.
-      let response = await send();
-      for (let attempt = 0; response.status === 429 && attempt < RATE_LIMIT_RETRIES; attempt += 1) {
-        const wait = retryAfterMs(response);
-        const detail = await rateLimitDetail(response);
-        if (wait === null || wait > MAX_RATE_LIMIT_WAIT_MS) throw new AiError("ai-provider-busy", `${flavor} 429 ${detail}`.trim());
-        await sleep(wait, request.signal);
-        response = await send();
-      }
+      // Retries (with the provider's own Retry-After) are done by the gateway; here we only report the wait.
+      const response = await send();
       if (!response.ok || !response.body) {
         const error = mapHttpStatus(response.status, flavor);
         const detail = response.status === 429 || response.status === 413 || response.status === 400 ? await rateLimitDetail(response) : "";
-        throw detail ? new AiError(error.code, `${error.logDetail} ${detail}`) : error;
+        const retryAfter = response.status === 429 || response.status >= 500 ? retryAfterMs(response) : null;
+        throw new AiError(error.code, detail ? `${error.logDetail} ${detail}` : error.logDetail, retryAfter === null ? {} : { retryAfterMs: retryAfter });
       }
 
       let inputTokens: number | null = null;

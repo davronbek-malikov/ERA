@@ -4,6 +4,7 @@ import { createApiSuccessResponse } from "@/lib/app-errors";
 import { assertRateLimit, getUserRateLimitKeyParts } from "@/lib/rate-limit";
 import { invalid, readJsonObject, requireId } from "@/lib/validation";
 import { assertSameOrigin, requireAuthenticatedUser, toApiErrorResponse } from "@/server/authz";
+import { aiRequestKey, runOnce } from "@/server/ai/idempotency";
 import { GENERATION_STEPS, type GenerationStep } from "@/server/study/generate";
 import { requireTeacherLesson, runGenerationStep } from "@/server/study/service";
 
@@ -23,7 +24,9 @@ export async function POST(request: NextRequest, { params }: RouteProps) {
     const step = body.step as GenerationStep;
     if (!GENERATION_STEPS.includes(step)) throw invalid("invalid-step", "Unknown generation step.");
     await assertRateLimit({ scope: "study-generate", maxAttempts: 40, windowMs: 60 * 60_000, cooldownMs: 15 * 60_000, keyParts: getUserRateLimitKeyParts(user.id) });
-    return createApiSuccessResponse(await runGenerationStep(user, lessonId, step));
+    // One generation job per lesson at a time: a second click (or another teacher) gets 409 instead of a second AI job.
+    const result = await runOnce(aiRequestKey.studyGenerate(lessonId), { userId: user.id, task: "study-guide" }, "rerun", () => runGenerationStep(user, lessonId, step));
+    return createApiSuccessResponse(result);
   } catch (error) {
     return toApiErrorResponse(error, { code: "generation-failed", message: "The AI couldn't write this part. Please try again.", log: "study-generate" });
   }

@@ -39,6 +39,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import type { PublicQuestion, PublicStudyContent, StudyLanguage } from "@/server/study/content";
+import { requestIdFor, settleRequestId } from "@/lib/ai/request-id";
 
 /*
  * Lesson study room (docs/ERA_STUDY_ROOM.md). Left: the full lesson, section by section, with short checkpoints.
@@ -144,10 +145,13 @@ const COPY = {
 
 type Copy = (typeof COPY)[StudyLanguage];
 
-async function postJson<T>(url: string, body: unknown): Promise<T> {
-  const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+/** AI calls (answer, ask) carry a request id; the same request sent again after a failure is replayed, not re-run. */
+async function postJson<T>(url: string, body: Record<string, unknown>): Promise<T> {
+  const request = requestIdFor(url, body);
+  const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, requestId: request.id }) });
   const payload = (await response.json().catch(() => null)) as ({ ok?: boolean; error?: string; message?: string } & T) | null;
   if (!response.ok || !payload?.ok) throw new Error(payload?.message ?? payload?.error ?? "");
+  settleRequestId(request.key);
   return payload;
 }
 

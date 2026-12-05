@@ -11,6 +11,31 @@ export type ProviderName = "anthropic" | "openai" | "gemini" | "groq" | "ollama"
 
 export type AgentKind = "student" | "teacher" | "admin";
 
+/**
+ * What an AI call is for (Phase 2 task routing). Each task can have its own provider chain, timeouts and limits
+ * (src/server/ai/config.ts, docs/ERA_AI_GATEWAY.md).
+ */
+export const AI_TASKS = ["student-tutor", "teacher-assistant", "admin-assistant", "study-guide", "study-ask", "study-grade"] as const;
+export type AiTask = (typeof AI_TASKS)[number];
+
+export const AGENT_TASK: Record<AgentKind, AiTask> = {
+  student: "student-tutor",
+  teacher: "teacher-assistant",
+  admin: "admin-assistant"
+};
+
+/** What the gateway did for one request. Never contains prompts, answers or keys. */
+export type GatewayTrace = {
+  requestId: string;
+  task: AiTask;
+  attempts: Array<{ provider: ProviderName; model: string; outcome: string; ms: number }>;
+  retries: number;
+  fallbacks: number;
+  /** Providers skipped because they were cooling down or over their daily budget. */
+  skipped: string[];
+  firstTokenMs: number | null;
+};
+
 export const AGENT_ENUM: Record<AgentKind, AiAgent> = {
   student: "STUDENT_TUTOR",
   teacher: "TEACHER_ASSISTANT",
@@ -77,6 +102,8 @@ export interface AiProvider {
   readonly model: string;
   /** Streams text deltas, then exactly one `done` event. Throws `AiError` on failure or cancellation. */
   stream(request: ProviderRequest): AsyncGenerator<ProviderEvent>;
+  /** Set by the gateway: what happened during the last `stream` call (retries, fallbacks, latency). */
+  readonly trace?: GatewayTrace;
 }
 
 /**
@@ -142,6 +169,9 @@ export type EngineEvent =
   | {
       type: "done";
       conversationId: string | null;
-      messages: Array<{ id: string; role: "USER" | "ASSISTANT"; content: string; createdAt: string; sources?: KnowledgeSource[]; actions?: ActionView[] }>;
+      messages: StoredMessage[];
     }
   | { type: "error"; code: string; message: string; retryable: boolean };
+
+/** A saved chat message as sent to the browser (also what an idempotent replay returns). */
+export type StoredMessage = { id: string; role: "USER" | "ASSISTANT"; content: string; createdAt: string; sources?: KnowledgeSource[]; actions?: ActionView[] };

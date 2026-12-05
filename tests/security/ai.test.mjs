@@ -309,6 +309,46 @@ describe("AI 10. Usage tracking and limits", () => {
     assert.equal(await prisma.aiUsageEvent.count({ where: { userId: u.studentLimit.id, status: "BLOCKED" } }), 1);
   });
 
+  test("Phase 2 trace: each answer records task, request id and the provider path", async () => {
+    const response = await tutorStream(student, { lessonId: l.lessonA1.id, question: "Trace this answer" });
+    assert.equal((await sse(response)).at(-1).type, "done");
+    const event = await prisma.aiUsageEvent.findFirst({ where: { userId: u.studentA.id, status: "SUCCESS" }, orderBy: { createdAt: "desc" } });
+    assert.equal(event.task, "student-tutor");
+    assert.ok(event.requestId && event.requestId.length >= 8);
+    assert.equal(event.providerPath, "ollama:ok");
+    assert.equal(event.retryCount, 0);
+    assert.ok(event.firstTokenMs === null || event.firstTokenMs >= 0);
+  });
+
+  test("Phase 2 idempotency: the same question sent twice (same requestId) is answered once and replayed", async () => {
+    const requestId = `idem-${Date.now()}-abcdef`;
+    const body = { lessonId: l.lessonA1.id, question: `Idempotent question ${requestId}`, requestId };
+    await resetStorageLog();
+    const messagesBefore = await prisma.chatMessage.count({ where: { userId: u.studentA.id } });
+    const usageBefore = await prisma.aiUsageEvent.count({ where: { userId: u.studentA.id } });
+
+    const first = (await sse(await tutorStream(student, body))).at(-1);
+    const second = (await sse(await tutorStream(student, body))).at(-1);
+    assert.equal(first.type, "done");
+    assert.equal(second.type, "done");
+    assert.deepEqual(second.messages.map((message) => message.id), first.messages.map((message) => message.id), "the replay returns the saved turn");
+    assert.equal(await prisma.chatMessage.count({ where: { userId: u.studentA.id } }), messagesBefore + 2, "saved once");
+    assert.equal(await prisma.aiUsageEvent.count({ where: { userId: u.studentA.id } }), usageBefore + 1, "one model call recorded");
+    assert.equal((await llmCalls()).length, 1, "the model was called once");
+
+    // Another student cannot replay (or even see) this request: their key is different, so it simply runs for them.
+    const other = (await sse(await tutorStream(otherStudent, body))).at(-1);
+    assert.equal(other.type, "done");
+    assert.notDeepEqual(other.messages.map((message) => message.id), first.messages.map((message) => message.id));
+  });
+
+  test("Phase 2: an invalid requestId is rejected before any model call", async () => {
+    await resetStorageLog();
+    const response = await tutorStream(student, { lessonId: l.lessonA1.id, question: "bad id", requestId: "x" });
+    assert.equal(response.status, 400);
+    assert.equal((await llmCalls()).length, 0);
+  });
+
   test("history keeps working: completed tutor turns are listed in order", async () => {
     const response = await get(`/api/era/history?lesson_id=${l.lessonA1.id}`, { session: student });
     assert.equal(response.status, 200);

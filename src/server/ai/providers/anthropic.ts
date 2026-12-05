@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 import { anthropicOptions } from "@/server/ai/config";
 import { AiError } from "@/server/ai/errors";
+import { parseRetryAfter } from "@/server/ai/gateway/retry";
 import type { AiProvider, ProviderEvent, ProviderMessage, ProviderRequest, ToolCall } from "@/server/ai/types";
 
 /*
@@ -24,7 +25,8 @@ function getClient() {
   let client = clients.get(cacheKey);
   if (!client) {
     try {
-      client = new Anthropic({ maxRetries: 2 });
+      // Retries are the gateway's job (src/server/ai/providers/index.ts), so they are counted, bounded and logged once.
+      client = new Anthropic({ maxRetries: 0 });
     } catch (error) {
       throw new AiError("ai-not-configured", `Anthropic client could not be created: ${(error as Error).message}`);
     }
@@ -39,8 +41,14 @@ function mapError(error: unknown): AiError {
   if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
     return new AiError("ai-provider-auth", `anthropic ${error.status}`);
   }
-  if (error instanceof Anthropic.RateLimitError) return new AiError("ai-provider-busy", "anthropic 429");
-  if (error instanceof Anthropic.InternalServerError) return new AiError("ai-provider-busy", `anthropic ${error.status}`);
+  const retryAfterMs = error instanceof Anthropic.APIError ? parseRetryAfter(error.headers?.get?.("retry-after")) : undefined;
+  if (error instanceof Anthropic.RateLimitError) return new AiError("ai-provider-busy", "anthropic 429", { retryAfterMs });
+  if (error instanceof Anthropic.InternalServerError) {
+    // 529 overloaded / 503: busy for a while. Other 5xx: a transient failure worth one quick retry.
+    return error.status === 529 || error.status === 503
+      ? new AiError("ai-provider-busy", `anthropic ${error.status}`, { retryAfterMs })
+      : new AiError("ai-provider-unavailable", `anthropic ${error.status}`, { retryAfterMs });
+  }
   if (error instanceof Anthropic.BadRequestError || error instanceof Anthropic.NotFoundError) {
     // Usually a configuration problem (unknown model, unsupported parameter).
     return new AiError("ai-provider-unavailable", `anthropic ${error.status}: ${error.message}`);

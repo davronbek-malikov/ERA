@@ -1,10 +1,11 @@
-import { UserRole } from "@prisma/client";
+import { UserRole, type Prisma } from "@prisma/client";
 
 import { aiLimits } from "@/server/ai/config";
 import { saveCompletedTurn } from "@/server/ai/conversations";
 import { AiError } from "@/server/ai/errors";
 import { markCitedSources } from "@/server/ai/knowledge";
 import { buildSystemPrompt } from "@/server/ai/prompts";
+import { aiRequestKey, claimAiRequest, finishAiRequest, type Claim } from "@/server/ai/idempotency";
 import { getProvider } from "@/server/ai/providers";
 import type {
   ActionView,
@@ -18,7 +19,7 @@ import type {
   ProviderUsage,
   ToolResult
 } from "@/server/ai/types";
-import { AGENT_ENUM } from "@/server/ai/types";
+import { AGENT_ENUM, AGENT_TASK, type AiTask, type StoredMessage } from "@/server/ai/types";
 import { assertUsageAllowed, recordUsage } from "@/server/ai/usage";
 import { authErrors } from "@/server/authz";
 
@@ -39,18 +40,37 @@ const AGENT_ROLES: Record<AgentKind, UserRole[]> = {
   admin: [UserRole.ADMIN]
 };
 
-export type PreparedRun = { context: ExecutionContext; provider: AiProvider };
+export type PreparedRun = {
+  context: ExecutionContext;
+  provider: AiProvider;
+  task: AiTask;
+  /** Idempotency claim when the client sent a requestId: "replay" means this question was already answered. */
+  claim?: Claim;
+};
 
-/** Throws before any streaming starts, so routes can still answer with a normal HTTP status. */
-export async function prepareAgentRun(context: ExecutionContext): Promise<PreparedRun> {
+type ReplayResult = { conversationId: string | null; messages: StoredMessage[] };
+
+/**
+ * Throws before any streaming starts, so routes can still answer with a normal HTTP status.
+ * With a `requestId`, a repeated request never runs the model twice: a finished one is replayed, a running one
+ * gets 409 `ai-duplicate-request`.
+ */
+export async function prepareAgentRun(context: ExecutionContext, options: { requestId?: string } = {}): Promise<PreparedRun> {
   if (!AGENT_ROLES[context.agent].includes(context.user.role)) {
     throw authErrors.forbidden("You don't have access to this assistant.");
   }
-  const provider = getProvider();
+  const task = AGENT_TASK[context.agent];
   const agentEnum = AGENT_ENUM[context.agent];
+  let provider = getProvider(task, { requestId: options.requestId });
+
+  const claim = options.requestId ? await claimAiRequest(aiRequestKey.chat(context.user.id, options.requestId), { userId: context.user.id, task }, "replay") : undefined;
+  if (claim?.kind === "replay") return { context, provider, task, claim };
+
   try {
-    await assertUsageAllowed(context.user.id, context.agent, agentEnum);
+    const { skipProviders } = await assertUsageAllowed(context.user.id, context.agent, agentEnum, task);
+    if (skipProviders.size) provider = getProvider(task, { requestId: options.requestId, skip: skipProviders });
   } catch (error) {
+    if (claim) await finishAiRequest(claim.key, "FAILED");
     if (error instanceof AiError) {
       await recordUsage({
         userId: context.user.id,
@@ -61,12 +81,13 @@ export async function prepareAgentRun(context: ExecutionContext): Promise<Prepar
         usage: null,
         durationMs: 0,
         status: "BLOCKED",
-        errorCode: error.code
+        errorCode: error.code,
+        task
       });
     }
     throw error;
   }
-  return { context, provider };
+  return { context, provider, task, claim };
 }
 
 /** The provider must see a conversation that starts with the user and alternates roles. */
@@ -100,8 +121,15 @@ function addUsage(total: ProviderUsage | null, step: ProviderUsage): ProviderUsa
   };
 }
 
-export async function* runAgent({ context, provider }: PreparedRun, signal: AbortSignal): AsyncGenerator<EngineEvent> {
+export async function* runAgent({ context, provider, claim }: PreparedRun, signal: AbortSignal): AsyncGenerator<EngineEvent> {
   const agentEnum = AGENT_ENUM[context.agent];
+  if (claim?.kind === "replay") {
+    // The same question (same requestId) was already answered: send the saved turn, no model call, no new usage.
+    const saved = claim.result as unknown as ReplayResult;
+    yield { type: "start", conversationId: saved.conversationId, provider: provider.name, model: provider.model };
+    yield { type: "done", conversationId: saved.conversationId, messages: saved.messages };
+    return;
+  }
   const started = Date.now();
   const existingConversation = context.thread.kind === "conversation" ? context.thread.conversationId : null;
   let usage: ProviderUsage | null = null;
@@ -186,6 +214,7 @@ export async function* runAgent({ context, provider }: PreparedRun, signal: Abor
       sources,
       actions.map((action) => action.id)
     );
+    if (claim) await finishAiRequest(claim.key, "DONE", { conversationId: saved.conversationId, messages: saved.messages } as unknown as Prisma.InputJsonValue);
     await recordUsage({
       userId: context.user.id,
       agent: agentEnum,
@@ -194,7 +223,8 @@ export async function* runAgent({ context, provider }: PreparedRun, signal: Abor
       conversationId: saved.conversationId,
       usage,
       durationMs: Date.now() - started,
-      status: "SUCCESS"
+      status: "SUCCESS",
+      trace: provider.trace
     });
     yield { type: "done", conversationId: saved.conversationId, messages: saved.messages };
   } catch (error) {
@@ -207,6 +237,7 @@ export async function* runAgent({ context, provider }: PreparedRun, signal: Abor
     if (aiError.logDetail) console.error(`[ai-engine] ${context.agent} ${aiError.code}: ${aiError.logDetail}`);
     // Proposals from an answer that wasn't saved must not stay confirmable.
     if (tools) await tools.abandon().catch(() => undefined);
+    if (claim) await finishAiRequest(claim.key, "FAILED");
 
     await recordUsage({
       userId: context.user.id,
@@ -217,7 +248,8 @@ export async function* runAgent({ context, provider }: PreparedRun, signal: Abor
       usage,
       durationMs: Date.now() - started,
       status: aiError.code === "ai-cancelled" ? "CANCELLED" : "FAILED",
-      errorCode: aiError.code
+      errorCode: aiError.code,
+      trace: provider.trace
     });
     yield { type: "error", code: aiError.code, message: aiError.message, retryable: aiError.retryable };
   }

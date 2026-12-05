@@ -54,7 +54,7 @@ const UZ =
 
 async function completeJson(userId: string, prompt: string, maxOutputTokens: number) {
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const result = await studyCompletion({ userId, agent: "teacher", system: WRITER, prompt, maxOutputTokens, json: true, long: true });
+    const result = await studyCompletion({ userId, agent: "teacher", task: "study-guide", system: WRITER, prompt, maxOutputTokens, json: true, long: true });
     const parsed = parseModelJson(result.text);
     if (parsed && typeof parsed === "object") return { data: parsed as Record<string, unknown>, with: `${result.provider}/${result.model}` };
   }

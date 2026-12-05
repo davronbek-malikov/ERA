@@ -1,5 +1,6 @@
 import type { ActionCardView } from "@/components/assistant/action-card";
 import type { SourceView } from "@/components/assistant/source-list";
+import { requestIdFor, settleRequestId } from "@/lib/ai/request-id";
 
 /*
  * Browser-side reader for ERA agent streams (Server-Sent Events from /api/era/chat and /api/ai/chat).
@@ -63,8 +64,24 @@ function errorFromPayload(status: number, payload: { code?: string; error?: stri
   return { kind: "error", message };
 }
 
-/** POSTs `body` and consumes the SSE stream until `done` or `error`. Rejects with AgentStreamFailure. */
+/**
+ * POSTs `body` and consumes the SSE stream until `done` or `error`. Rejects with AgentStreamFailure.
+ * Adds a request id (src/lib/ai/request-id.ts): sending the same question again after a failure reuses it, so the
+ * server replays an answer it already finished instead of running the model twice.
+ */
 export async function streamAgent(url: string, body: Record<string, unknown>, signal: AbortSignal, handlers: AgentStreamHandlers = {}) {
+  const { key, id } = requestIdFor(url, body);
+  try {
+    const result = await streamAgentOnce(url, { ...body, requestId: id }, signal, handlers);
+    settleRequestId(key);
+    return result;
+  } catch (error) {
+    if (error instanceof AgentStreamFailure && error.detail.kind === "cancelled") settleRequestId(key);
+    throw error;
+  }
+}
+
+async function streamAgentOnce(url: string, body: Record<string, unknown>, signal: AbortSignal, handlers: AgentStreamHandlers) {
   let response: Response;
   try {
     response = await fetch(url, {

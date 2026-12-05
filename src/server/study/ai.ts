@@ -1,6 +1,6 @@
 import { AiError } from "@/server/ai/errors";
 import { getProvider } from "@/server/ai/providers";
-import type { AgentKind, ProviderUsage } from "@/server/ai/types";
+import type { AgentKind, AiTask, ProviderName, ProviderUsage } from "@/server/ai/types";
 import { AGENT_ENUM } from "@/server/ai/types";
 import { assertUsageAllowed, recordUsage } from "@/server/ai/usage";
 
@@ -12,6 +12,8 @@ import { assertUsageAllowed, recordUsage } from "@/server/ai/usage";
 export async function studyCompletion(options: {
   userId: string;
   agent: AgentKind;
+  /** Gateway task: its own provider route, timeouts and optional daily limit. */
+  task: AiTask;
   system: string;
   prompt: string;
   maxOutputTokens: number;
@@ -21,8 +23,9 @@ export async function studyCompletion(options: {
   timeoutMs?: number;
 }): Promise<{ text: string; provider: string; model: string }> {
   const agentEnum = AGENT_ENUM[options.agent];
-  if (options.checkLimits !== false) await assertUsageAllowed(options.userId, options.agent, agentEnum);
-  const provider = getProvider();
+  let skip: Set<ProviderName> | undefined;
+  if (options.checkLimits !== false) skip = (await assertUsageAllowed(options.userId, options.agent, agentEnum, options.task)).skipProviders;
+  const provider = getProvider(options.task, { skip });
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 240_000);
   const started = Date.now();
@@ -47,12 +50,12 @@ export async function studyCompletion(options: {
       }
     }
     if (!text.trim()) throw new AiError("ai-empty-response");
-    await recordUsage({ userId: options.userId, agent: agentEnum, provider: provider.name, model, conversationId: null, usage, durationMs: Date.now() - started, status: "SUCCESS" });
+    await recordUsage({ userId: options.userId, agent: agentEnum, provider: provider.name, model, conversationId: null, usage, durationMs: Date.now() - started, status: "SUCCESS", trace: provider.trace });
     return { text, provider: provider.name, model };
   } catch (error) {
     const aiError = error instanceof AiError ? error : new AiError(controller.signal.aborted ? "ai-stream-interrupted" : "ai-provider-unavailable", error instanceof Error ? error.message : "unknown");
     if (aiError.logDetail) console.error(`[study-ai] ${aiError.code}: ${aiError.logDetail}`);
-    await recordUsage({ userId: options.userId, agent: agentEnum, provider: provider.name, model, conversationId: null, usage, durationMs: Date.now() - started, status: "FAILED", errorCode: aiError.code });
+    await recordUsage({ userId: options.userId, agent: agentEnum, provider: provider.name, model, conversationId: null, usage, durationMs: Date.now() - started, status: "FAILED", errorCode: aiError.code, trace: provider.trace });
     throw aiError;
   } finally {
     clearTimeout(timer);

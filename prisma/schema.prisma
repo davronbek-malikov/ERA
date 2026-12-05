@@ -142,6 +142,7 @@ model User {
   chatMessages        ChatMessage[]
   aiConversations     AiConversation[]
   aiUsageEvents       AiUsageEvent[]
+  aiRequests          AiRequest[]
   knowledgeDocuments  KnowledgeDocument[]
   uploadedMaterials   CourseMaterial[]
   activities          ActivityLog[]
@@ -584,13 +585,47 @@ model AiUsageEvent {
   durationMs       Int           @map("duration_ms")
   status           AiUsageStatus
   errorCode        String?       @map("error_code")
+  /// AI gateway trace (Phase 2): which feature asked, one id per request, and what the gateway had to do.
+  task             String?
+  requestId        String?       @map("request_id")
+  retryCount       Int           @default(0) @map("retry_count")
+  fallbackCount    Int           @default(0) @map("fallback_count")
+  /// Providers tried in order with their outcome, e.g. "anthropic:busy>openai:ok". Never content.
+  providerPath     String?       @map("provider_path")
+  firstTokenMs     Int?          @map("first_token_ms")
   createdAt        DateTime      @default(now()) @map("created_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
   @@index([agent, createdAt])
+  @@index([createdAt])
   @@map("ai_usage_events")
+}
+
+/// Idempotency and job locks for AI requests (Phase 2). A repeated request with the same key never runs the model
+/// twice: a finished one is replayed, a running one is refused. Keys are server-built (user or lesson scoped).
+model AiRequest {
+  id        String          @id @default(cuid())
+  key       String          @unique
+  userId    String          @map("user_id")
+  task      String
+  status    AiRequestStatus @default(RUNNING)
+  /// What a replay returns: the saved chat turn (already in the user's own history) or a small graded result.
+  result    Json?
+  createdAt DateTime        @default(now()) @map("created_at")
+  updatedAt DateTime        @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("ai_requests")
+}
+
+enum AiRequestStatus {
+  RUNNING
+  DONE
+  FAILED
 }
 
 model CourseMaterial {

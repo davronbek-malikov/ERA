@@ -12,6 +12,7 @@ import { getLessonHistoryForModel } from "@/server/ai/conversations";
 import { collectAgentRun, prepareAgentRun, runAgent } from "@/server/ai/engine";
 import { sseResponse, wantsEventStream } from "@/server/ai/sse";
 import { assertSameOrigin, requireLessonAccess, requireStudentUser, toApiErrorResponse } from "@/server/authz";
+import { optionalRequestId } from "@/server/ai/idempotency";
 
 const MAX_QUESTION_LENGTH = 3000;
 const MAX_VIDEO_SECONDS = 24 * 60 * 60;
@@ -32,6 +33,7 @@ export async function POST(request: NextRequest) {
     const body = await readJsonObject(request, 24 * 1024);
 
     const lessonId = requireId(body.lessonId, "lessonId");
+    const requestId = optionalRequestId(body.requestId);
     const courseId = optionalId(body.courseId, "courseId");
     const locale = await getLocale();
 
@@ -66,10 +68,11 @@ export async function POST(request: NextRequest) {
       history: await getLessonHistoryForModel(currentUser.id, access.lesson.id, aiLimits.maxHistoryMessages()),
       thread: { kind: "lesson", courseId: access.course.id, lessonId: access.lesson.id },
       locale
-    });
+    }, { requestId });
 
     // Knowledge Base (Prompt 09): authorized passages for this course and lesson. Runs after the usage limits.
-    const knowledge = await buildKnowledgeContext(
+    // A replayed request (same requestId, already answered) needs no context: no model call is made.
+    const knowledge = prepared.claim?.kind === "replay" ? { blocks: [], sources: [] } : await buildKnowledgeContext(
       currentUser,
       selection ? [selection.question, selection.selectedText].filter(Boolean).join("\n") : (question ?? ""),
       { agent: "student", courseId: access.course.id, lessonId: access.lesson.id }

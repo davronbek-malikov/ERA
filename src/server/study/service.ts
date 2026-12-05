@@ -306,7 +306,7 @@ export async function askStudyQuestion(
   ]
     .filter(Boolean)
     .join("\n\n");
-  const result = await studyCompletion({ userId: user.id, agent: user.role === UserRole.STUDENT ? "student" : "teacher", system: ASK_SYSTEM(language), prompt, maxOutputTokens: 1200 });
+  const result = await studyCompletion({ userId: user.id, agent: user.role === UserRole.STUDENT ? "student" : "teacher", task: "study-ask", system: ASK_SYSTEM(language), prompt, maxOutputTokens: 1200 });
   const answer = result.text.trim();
   const sectionTitles = new Set(content.sections.map((section) => section.title));
   const sources = [...new Set(picked.map((passage) => passage.source))].filter((source) => sectionTitles.has(source)).slice(0, 3);
@@ -356,7 +356,7 @@ export async function answerStudyQuestion(
   ]
     .filter(Boolean)
     .join("\n\n");
-  const result = await studyCompletion({ userId: user.id, agent: user.role === UserRole.STUDENT ? "student" : "teacher", system: GRADER(language), prompt, maxOutputTokens: 700, json: true });
+  const result = await studyCompletion({ userId: user.id, agent: user.role === UserRole.STUDENT ? "student" : "teacher", task: "study-grade", system: GRADER(language), prompt, maxOutputTokens: 700, json: true });
   const parsed = (parseModelJson(result.text) ?? {}) as { score?: unknown; feedback?: unknown; followUp?: unknown };
   const score = Math.max(0, Math.min(100, Math.round(Number(parsed.score) || 0)));
   const feedback = typeof parsed.feedback === "string" ? parsed.feedback.trim().slice(0, 1500) : "";
