@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, BookOpenText, Bot, MessageSquareText, BookOpenCheck, CalendarDays, Compass, FolderTree, GraduationCap, Home, KeyRound, LayoutDashboard, Library, LineChart, Settings, Sparkles, Tags, UserRoundCog, UserRoundMinus, Users, Wallet } from "lucide-react";
+import { BarChart3, BookOpen, BookOpenText, Bot, ClipboardCheck, FileCheck2, Highlighter, MessageSquareText, BookOpenCheck, CalendarDays, Compass, FolderTree, GraduationCap, Home, KeyRound, LayoutDashboard, Library, LineChart, Settings, Sparkles, Tags, TrendingUp, UserRoundCog, UserRoundMinus, Users, Wallet } from "lucide-react";
 
 import { signOutAction } from "@/app/(public)/sign-in/actions";
 import { AccountMenu } from "@/components/layout/account-menu";
@@ -20,6 +20,15 @@ const copy = {
     workspace: { student: "Student", teacher: "Teacher", admin: "Admin" },
     roles: { STUDENT: "Student", INSTRUCTOR: "Teacher", ADMIN: "Administrator" },
     home: "Home",
+    myLearning: "My learning",
+    myProgress: "My progress",
+    myHighlights: "My highlights",
+    mySubmissions: "My submissions",
+    tabs: { home: "Home", courses: "Courses", progress: "Progress", highlights: "Highlights", submissions: "Homework" },
+    dashboard: "Dashboard",
+    learningMaterials: "Learning materials",
+    submissions: "Assignments",
+    management: "Management",
     myCourses: "My courses",
     browse: "Browse courses",
     lessons: "Lessons",
@@ -64,6 +73,15 @@ const copy = {
     workspace: { student: "O'quvchi", teacher: "O'qituvchi", admin: "Admin" },
     roles: { STUDENT: "O'quvchi", INSTRUCTOR: "O'qituvchi", ADMIN: "Administrator" },
     home: "Bosh sahifa",
+    myLearning: "Mening o'qishim",
+    myProgress: "Natijalarim",
+    myHighlights: "Belgilarim",
+    mySubmissions: "Topshiriqlarim",
+    tabs: { home: "Bosh", courses: "Kurslar", progress: "Natijalar", highlights: "Belgilar", submissions: "Vazifalar" },
+    dashboard: "Boshqaruv paneli",
+    learningMaterials: "O'quv materiallari",
+    submissions: "Topshiriqlar",
+    management: "Boshqaruv",
     myCourses: "Kurslarim",
     browse: "Kurslarni ko'rish",
     lessons: "Darslar",
@@ -110,29 +128,42 @@ function buildNav(workspace: WorkspaceKind, locale: Locale, options: { teacherPa
   const t = copy[locale];
 
   if (workspace === "student") {
+    // Phase 1 student menu: five pages, all built from the student's own data. "Browse courses" is in the account menu.
     const items: NavItem[] = [
-      { href: "/learn", label: t.home, icon: <Home />, matchNested: false },
+      { href: "/learn", label: t.myLearning, icon: <Home />, matchNested: false },
       { href: "/learn/courses", label: t.myCourses, icon: <BookOpen /> },
-      { href: "/courses", label: t.browse, icon: <Compass /> }
+      { href: "/learn/progress", label: t.myProgress, icon: <TrendingUp /> },
+      { href: "/learn/highlights", label: t.myHighlights, icon: <Highlighter /> },
+      { href: "/learn/submissions", label: t.mySubmissions, icon: <FileCheck2 /> }
     ];
-    return { home: "/learn", nav: [{ items }], tabs: items };
+    // The bottom bar on phones has five narrow slots, so it uses short labels.
+    const short = [t.tabs.home, t.tabs.courses, t.tabs.progress, t.tabs.highlights, t.tabs.submissions];
+    return { home: "/learn", nav: [{ items }], tabs: items.map((item, index) => ({ ...item, label: short[index] })) };
   }
 
   if (workspace === "teacher") {
-    // Focused Teacher Workspace (docs/ERA_TEACHER_HOMEWORK.md): students + homework checking, and the assistant.
-    // The other teacher pages still exist (and keep their own access checks); they're just not in the menu.
-    // ERA Assistant has two parts: the chatbot and the Telegram message sender.
+    // Teacher menu (Phase 1). Older teacher pages still exist with their own access checks; they're just not in the menu.
+    const dashboard: NavItem = { href: "/teacher/overview", label: t.dashboard, icon: <LayoutDashboard /> };
     const students: NavItem = { href: "/teacher/my-students", label: t.myStudents, icon: <Users /> };
-    const chatbot: NavItem = { href: "/teacher/assistant", label: t.chatbot, icon: <Bot />, matchNested: false };
-    const messages: NavItem = { href: "/teacher/assistant/messages", label: t.messages, icon: <MessageSquareText /> };
+    const materials: NavItem = { href: "/teacher/materials", label: t.learningMaterials, icon: <Library /> };
+    const lessons: NavItem = { href: "/teacher/my-students/courses", label: t.lessons, icon: <BookOpenCheck /> };
+    const submissions: NavItem = { href: "/teacher/submissions", label: t.submissions, icon: <ClipboardCheck /> };
     // Lesson study room: upload materials, AI writes the guide, the teacher reviews and publishes it.
     const study: NavItem = { href: "/teacher/study", label: t.studyRoom, icon: <BookOpenText /> };
     const reserve: NavItem = { href: "/teacher/my-students/reserve", label: t.reserve, icon: <UserRoundMinus /> };
-    void options;
+    const payments: NavItem = { href: "/teacher/payments", label: t.payments, icon: <Wallet /> };
+    const schedule: NavItem = { href: "/teacher/schedule", label: t.schedule, icon: <CalendarDays /> };
+    // ERA Assistant has two parts: the chatbot and the Telegram message sender.
+    const chatbot: NavItem = { href: "/teacher/assistant", label: t.chatbot, icon: <Bot />, matchNested: false };
+    const messages: NavItem = { href: "/teacher/assistant/messages", label: t.messages, icon: <MessageSquareText /> };
     return {
-      home: "/teacher/my-students",
-      nav: [{ items: [students, reserve, study] }, { label: t.assistant, items: [chatbot, messages] }],
-      tabs: [students, study, chatbot, messages]
+      home: "/teacher/overview",
+      nav: [
+        { items: [dashboard, students, materials, lessons, submissions, study] },
+        { label: t.management, items: [reserve, ...(options.teacherPayments ? [payments] : []), schedule] },
+        { label: t.assistant, items: [chatbot, messages] }
+      ],
+      tabs: [dashboard, students, submissions, chatbot, messages]
     };
   }
 
@@ -227,6 +258,7 @@ export async function WorkspaceShell({ workspace, children, assistant }: Workspa
               settingsHref={workspace === "student" ? undefined : "/admin/settings"}
               switchTo={switchTo}
               labels={{ viewSite: t.viewSite, settings: t.settings, signOut: t.signOut, account: t.account }}
+              links={workspace === "student" ? [{ href: "/courses", label: t.browse, icon: <Compass /> }] : []}
               signOutAction={signOutAction}
             />
           ) : null}

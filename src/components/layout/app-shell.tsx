@@ -53,8 +53,14 @@ function isActive(pathname: string, item: NavItem) {
   return (item.matchNested ?? true) && pathname.startsWith(`${item.href}/`);
 }
 
+/** The most specific menu item for this page, so /teacher/my-students/courses marks "Lessons", not "My students" too. */
+function activeHref(pathname: string, items: NavItem[]) {
+  return items.filter((item) => isActive(pathname, item)).sort((a, b) => b.href.length - a.href.length)[0]?.href ?? null;
+}
+
 function SidebarNav({ nav, collapsed, onNavigate }: { nav: NavGroup[]; collapsed: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
+  const current = activeHref(pathname, nav.flatMap((group) => group.items));
 
   return (
     <nav aria-label="Main" className="flex flex-col gap-6">
@@ -64,7 +70,7 @@ function SidebarNav({ nav, collapsed, onNavigate }: { nav: NavGroup[]; collapsed
             <p className="px-3 pb-1 text-xs font-medium text-muted-foreground">{group.label}</p>
           ) : null}
           {group.items.map((item) => {
-            const active = isActive(pathname, item);
+            const active = item.href === current;
             const link = (
               <Link
                 key={item.href}
@@ -104,6 +110,7 @@ function SidebarNav({ nav, collapsed, onNavigate }: { nav: NavGroup[]; collapsed
 
 function MobileTabBar({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
+  const current = activeHref(pathname, items);
 
   return (
     <nav
@@ -112,7 +119,7 @@ function MobileTabBar({ items }: { items: NavItem[] }) {
     >
       <ul className="grid" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
         {items.slice(0, 5).map((item) => {
-          const active = isActive(pathname, item);
+          const active = item.href === current;
 
           return (
             <li key={item.href}>

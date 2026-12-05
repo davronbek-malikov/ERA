@@ -20,6 +20,8 @@ type AccountMenuProps = {
   /** Shown only to users with more than one workspace (admins who teach). */
   switchTo?: { href: string; label: string };
   labels: { viewSite: string; settings: string; signOut: string; account: string };
+  /** Extra links shown above "View site" (for example Browse courses for students). */
+  links?: { href: string; label: string; icon?: React.ReactNode }[];
   signOutAction: () => Promise<void>;
 };
 
@@ -32,7 +34,7 @@ function initials(name: string) {
     .join("");
 }
 
-export function AccountMenu({ name, roleLabel, settingsHref, switchTo, labels, signOutAction }: AccountMenuProps) {
+export function AccountMenu({ name, roleLabel, settingsHref, switchTo, labels, links = [], signOutAction }: AccountMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -64,6 +66,13 @@ export function AccountMenu({ name, roleLabel, settingsHref, switchTo, labels, s
             </Link>
           </DropdownMenuItem>
         ) : null}
+        {links.map((link) => (
+          <DropdownMenuItem key={link.href} asChild>
+            <Link href={link.href}>
+              {link.icon} {link.label}
+            </Link>
+          </DropdownMenuItem>
+        ))}
         <DropdownMenuItem asChild>
           <Link href="/">
             <ExternalLink /> {labels.viewSite}

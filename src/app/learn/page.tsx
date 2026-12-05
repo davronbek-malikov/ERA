@@ -32,9 +32,10 @@ const copy = {
     browse: "Browse courses",
     noCourses: "You haven't started a course yet",
     noCoursesBody: "Enroll in a course to start learning with ERA Tutor beside you.",
-    assignments: "Upcoming assignments",
-    noAssignments: "No homework yet",
-    noAssignmentsBody: "Your teachers' homework will appear here once ERA supports it.",
+    assignments: "Homework",
+    noAssignments: "Your homework",
+    noAssignmentsBody: "See each homework and what your teacher decided in My submissions.",
+    openSubmissions: "My submissions",
     feedback: "Recent feedback",
     noFeedback: "No feedback yet",
     noFeedbackBody: "Results from practice exercises in your lessons will appear here.",
@@ -65,9 +66,10 @@ const copy = {
     browse: "Kurslarni ko'rish",
     noCourses: "Hali kursni boshlamagansiz",
     noCoursesBody: "ERA Tutor bilan o'qishni boshlash uchun kursga yoziling.",
-    assignments: "Yaqinlashayotgan topshiriqlar",
-    noAssignments: "Hozircha uy vazifasi yo'q",
-    noAssignmentsBody: "ERA uy vazifalarini qo'llab-quvvatlagach, o'qituvchilaringiz topshiriqlari shu yerda chiqadi.",
+    assignments: "Uy vazifalari",
+    noAssignments: "Uy vazifalaringiz",
+    noAssignmentsBody: "Har bir uy vazifasi va o'qituvchingiz qarorini Topshiriqlarim bo'limida ko'ring.",
+    openSubmissions: "Topshiriqlarim",
     feedback: "So'nggi natijalar",
     noFeedback: "Hozircha natija yo'q",
     noFeedbackBody: "Darslardagi amaliy mashqlar natijalari shu yerda chiqadi.",
@@ -172,7 +174,7 @@ export default async function LearnDashboardPage() {
         <div className="grid gap-8 lg:grid-cols-2">
           <section className="flex flex-col gap-3">
             <SectionHeader title={t.assignments} />
-            <EmptyState icon={<ClipboardList />} title={t.noAssignments} description={t.noAssignmentsBody} />
+            <EmptyState icon={<ClipboardList />} title={t.noAssignments} description={t.noAssignmentsBody} actionLabel={t.openSubmissions} actionHref="/learn/submissions" />
           </section>
 
           <section className="flex flex-col gap-3">
