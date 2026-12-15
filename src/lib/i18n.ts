@@ -10,7 +10,6 @@ export const messages = {
   en: {
     language: { english: "English", uzbek: "Uzbek", short: "Lang" },
     navbar: {
-      brandTagline: "Modern learning",
       subjects: "Subjects",
       courses: "Courses",
       learningPaths: "Learning paths",
@@ -239,7 +238,6 @@ export const messages = {
   uz: {
     language: { english: "English", uzbek: "Uzbek", short: "Til" },
     navbar: {
-      brandTagline: "Zamonaviy ta'lim",
       subjects: "Fanlar",
       courses: "Kurslar",
       learningPaths: "Yo'llar",
