@@ -95,7 +95,8 @@ export async function StudentManagementDashboard({
   const today = todayInPlatform();
   const [summary, list, courses, instructors, homeworkRule] = await Promise.all([
     getManagementSummary(actor, { from: rangeFrom && isDateString(rangeFrom) ? rangeFrom : undefined, to: rangeTo && isDateString(rangeTo) ? rangeTo : undefined }),
-    listEnrollmentRows(actor, filters),
+    // One row per student with their latest month; earlier months are on the profile.
+    listEnrollmentRows(actor, { ...filters, onePerStudent: true }),
     listScopedCourses(actor),
     listInstructorsForActor(actor),
     getHomeworkRule(actor)
@@ -197,7 +198,7 @@ export async function StudentManagementDashboard({
       </section>
 
       <section className="flex flex-col gap-4" aria-label={T("Enrollments")}>
-        <SectionHeader title={T("Students and enrollments")} description={T("One row per student per course. Open a student for full history and payments.")} />
+        <SectionHeader title={T("Students and enrollments")} description={T("One row per student, with their latest month. Open a student for earlier months, full history and payments.")} />
         {actor.kind !== "admin" ? (
           // Teachers get one search box. It also finds students removed from a course, so they can be returned from their profile.
           <TeacherStudentSearch basePath={basePath} q={filters.q ?? ""} payment={filters.paymentStatus ?? ""} showPayment={showMoney} />
@@ -511,7 +512,7 @@ export async function StudentManagementDashboard({
 
         <nav className="flex items-center justify-between gap-3 text-sm" aria-label={T("Pages")}>
           <span className="text-muted-foreground">
-            {T("{total} enrollments · page {page} of {pages}", { total: list.total, page: list.page, pages: list.pages })}
+            {T("{total} students · page {page} of {pages}", { total: list.total, page: list.page, pages: list.pages })}
           </span>
           <span className="flex gap-2">
             {list.page > 1 ? (

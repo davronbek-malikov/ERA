@@ -38,7 +38,19 @@ export type EnrollmentFilters = {
   dir?: "asc" | "desc";
   page?: number;
   pageSize?: number;
+  /**
+   * One row per student: only their latest month (newest start date) among the enrollments that match the
+   * other filters. Moving a student to the next month adds a new enrollment, so without this the student list
+   * shows them once per month. Earlier months stay on the profile.
+   */
+  onePerStudent?: boolean;
 };
+
+/** Newest month first: by start date (or the day it was added, when no start date is set), then by when it was added. */
+export function compareMonthsNewestFirst(a: { startDate: string | null; createdAt: string }, b: { startDate: string | null; createdAt: string }) {
+  const day = (value: { startDate: string | null; createdAt: string }) => value.startDate ?? value.createdAt.slice(0, 10);
+  return day(b).localeCompare(day(a)) || b.createdAt.localeCompare(a.createdAt);
+}
 
 export type EnrollmentRow = {
   id: string;
@@ -168,7 +180,7 @@ function compareRows(sort: NonNullable<EnrollmentFilters["sort"]>) {
   };
 }
 
-/** The student table: one row per enrollment, filtered, sorted and paginated. */
+/** The student table: one row per enrollment (or per student with onePerStudent), filtered, sorted and paginated. */
 export async function listEnrollmentRows(actor: ManagementActor, filters: EnrollmentFilters = {}) {
   const today = todayInPlatform();
   const q = filters.q?.trim();
@@ -202,6 +214,15 @@ export async function listEnrollmentRows(actor: ManagementActor, filters: Enroll
     if (filters.overdue) rows = rows.filter((row) => row.money?.overdue);
   }
   if (filters.upcomingExams) rows = rows.filter((row) => row.hasUpcomingExam);
+
+  if (filters.onePerStudent) {
+    const latest = new Map<string, EnrollmentRow>();
+    for (const row of rows) {
+      const kept = latest.get(row.student.id);
+      if (!kept || compareMonthsNewestFirst(row, kept) < 0) latest.set(row.student.id, row);
+    }
+    rows = rows.filter((row) => latest.get(row.student.id) === row);
+  }
 
   if (filters.sort) {
     rows.sort(compareRows(filters.sort));
@@ -401,6 +422,7 @@ export async function getStudentProfile(actor: ManagementActor, studentId: strin
         startDate: fromDbDate(enrollment.startDate),
         endDate: fromDbDate(enrollment.endDate),
         completedAt: enrollment.completedAt?.toISOString() ?? null,
+        createdAt: enrollment.createdAt.toISOString(),
         reservedAt: enrollment.reservedAt?.toISOString() ?? null,
         reserveNote: enrollment.reserveNote,
         examResult: enrollment.examResult,

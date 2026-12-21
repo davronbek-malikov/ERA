@@ -17,6 +17,12 @@ const UZ: Record<string, string> = {
   "Reversed by {name}": "Bekor qilgan: {name}",
   "{count} overdue": "{count} ta kechikkan",
   "{total} enrollments · page {page} of {pages}": "{total} ta yozilish · {page}/{pages}-sahifa",
+  "{total} students · page {page} of {pages}": "{total} ta o'quvchi · {page}/{pages}-sahifa",
+  "One row per student, with their latest month. Open a student for earlier months, full history and payments.":
+    "Har bir o'quvchi bir marta, oxirgi oyi bilan. Oldingi oylari, to'liq tarixi va to'lovlari uchun o'quvchini oching.",
+  "Months studied ({count})": "O'qigan oylari ({count})",
+  "Oldest first. The last one is the month shown in the student list.": "Eng birinchisidan boshlab. Oxirgisi o'quvchilar ro'yxatida ko'rinadigan oy.",
+  "Current month": "Hozirgi oy",
   "{lessons} lessons · {students} active students · {teacher}": "{lessons} ta dars · {students} ta faol o'quvchi · {teacher}",
   "{amount} received and waiting for confirmation by your teacher or ERA.": "{amount} qabul qilindi va o'qituvchingiz yoki ERA tasdig'ini kutmoqda.",
   "Lesson {number}": "{number}-dars",

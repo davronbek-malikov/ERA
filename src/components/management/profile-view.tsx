@@ -20,7 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { SectionHeader } from "@/components/workspace/workspace-ui";
 import { can, type ManagementActor } from "@/server/management/actor";
 import { formatMoney } from "@/server/management/money";
-import { getStudentProfile, listInstructorsForActor, listScopedCourses } from "@/server/management/queries";
+import { compareMonthsNewestFirst, getStudentProfile, listInstructorsForActor, listScopedCourses } from "@/server/management/queries";
 import { formatCalendarDate, todayInPlatform } from "@/server/management/time";
 import { getT } from "@/lib/i18n-server";
 
@@ -404,6 +404,9 @@ export async function StudentProfileView({ actor, studentId, workspace }: { acto
   const canReserve = profile.current.some((view) => !view.reservedAt);
   const reservedSince = reserved.map((view) => view.reservedAt!).sort()[0] ?? null;
   const reserveNote = reserved.find((view) => view.reserveNote)?.reserveNote ?? null;
+  // Every month this student studied, oldest first. The newest is the one the student list shows.
+  const months = all.slice().sort(compareMonthsNewestFirst).reverse();
+  const latestMonthId = months[months.length - 1]?.id ?? null;
 
   return (
     <div className="flex flex-col gap-8">
@@ -448,6 +451,40 @@ export async function StudentProfileView({ actor, studentId, workspace }: { acto
           </div>
         ) : null}
       </section>
+
+      {months.length > 1 ? (
+        <section aria-label={T("Months studied ({count})", { count: months.length })} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:p-5">
+          <div className="flex flex-col gap-0.5">
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
+              <History className="size-4 text-muted-foreground" aria-hidden="true" />
+              {T("Months studied ({count})", { count: months.length })}
+            </h3>
+            <p className="text-xs text-muted-foreground">{T("Oldest first. The last one is the month shown in the student list.")}</p>
+          </div>
+          <ol className="flex flex-col gap-1.5">
+            {months.map((view, index) => {
+              const done = view.homework.filter((lesson) => lesson.review?.status === "DONE").length;
+              const isLatest = view.id === latestMonthId;
+              return (
+                <li
+                  key={view.id}
+                  className={`flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm ${isLatest ? "border border-primary/30 bg-primary/5" : "bg-muted/40"}`}
+                >
+                  <span className="w-5 shrink-0 text-xs tabular-nums text-muted-foreground">{index + 1}.</span>
+                  <span className="font-medium">{view.course.title}</span>
+                  <span className="text-muted-foreground">
+                    {formatCalendarDate(view.startDate)} – {formatCalendarDate(view.status === "COMPLETED" && view.completedAt ? view.completedAt.slice(0, 10) : view.endDate)}
+                  </span>
+                  {isLatest ? <Badge variant="primary">{T("Current month")}</Badge> : null}
+                  {view.status !== "ACTIVE" || !isLatest ? <EnrollmentStatusBadge status={view.status} /> : null}
+                  {view.homework.length ? <Badge variant={done === view.homework.length ? "success" : "neutral"}>{T("{done}/{total} done", { done, total: view.homework.length })}</Badge> : null}
+                  {view.examResult === "PASSED" ? <Badge variant="success">{T("Passed the exam")}</Badge> : view.examResult === "FAILED" ? <Badge variant="error">{T("Failed the exam")}</Badge> : null}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      ) : null}
 
       {reserved.length ? (
         <section aria-label={T("In reserve")} className="flex flex-col gap-2 rounded-xl border border-primary/30 bg-primary/5 p-4">
